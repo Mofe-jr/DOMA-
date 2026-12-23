@@ -12,6 +12,27 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
+  <style>
+    /* WhatsApp tab */
+    .wa-groups-head { margin-top: 40px; }
+    .wa-groups-list { display: grid; gap: 10px; }
+    .wa-group-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface-2); }
+    .wa-group-row.off { opacity: .75; }
+    .wa-group-name { font-weight: 700; overflow-wrap: anywhere; }
+    .wa-group-jid { font-size: var(--fs-sm); color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .wa-group-actions { display: flex; gap: 8px; align-items: center; }
+    .wa-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 650; cursor: pointer; white-space: nowrap; }
+    .wa-add-group { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 14px; }
+    .wa-source { margin-top: 8px; font-size: var(--fs-sm); }
+    .wa-source summary { cursor: pointer; color: var(--text-2); }
+    .wa-source p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); margin: 6px 0 0; max-height: 180px; overflow: auto; }
+    .wa-tile-state { position: absolute; top: 10px; right: 10px; }
+    #tab-whatsapp .listing-tile-media { position: relative; }
+    .badge-status.closed { color: var(--text-2); background: var(--surface-2); border-color: var(--line-2); }
+    @media (max-width: 760px) {
+      .wa-group-row, .wa-add-group { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#maincontent">Skip to main content</a>
@@ -115,6 +136,10 @@
             <span id="tab-pending-badge" class="tab-badge" hidden>0</span>
           </button>
           <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-listings" data-tab="tab-listings"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-building"></use></svg>Listings</button>
+          <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-whatsapp" data-tab="tab-whatsapp">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#i-message"></use></svg><span>WhatsApp</span>
+            <span id="tab-wa-badge" class="tab-badge" hidden>0</span>
+          </button>
           <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-system" data-tab="tab-system"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-cloud"></use></svg>System</button>
           <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-schema" data-tab="tab-schema"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-database"></use></svg>Schema</button>
         </div>
@@ -144,6 +169,46 @@
             <p class="muted-text">Remove fraudulent, duplicated or off-market listings.</p>
           </div>
           <div id="admin-listings-grid-container" class="tile-grid"></div>
+        </section>
+
+        <!-- WhatsApp listings bot (services/whatsapp-bot) -->
+        <section id="tab-whatsapp" class="admin-tab-content" role="tabpanel" hidden>
+          <div class="dash-section-head">
+            <div>
+              <h2>WhatsApp listings</h2>
+              <p class="muted-text">Rentals the WhatsApp bot read from the groups switched on below. They stay hidden until you put them live. Check the original post before approving.</p>
+            </div>
+            <button type="button" id="btn-wa-activate-all" class="btn-admin-action btn-admin-approve" hidden>Put all pending live</button>
+          </div>
+          <div class="admin-filter-bar">
+            <div class="admin-filter-chips" id="wa-listing-filters">
+              <button type="button" class="admin-chip-btn active" data-filter="pending">Waiting for review</button>
+              <button type="button" class="admin-chip-btn" data-filter="live">Live</button>
+              <button type="button" class="admin-chip-btn" data-filter="closed">Paused, rented &amp; removed</button>
+              <button type="button" class="admin-chip-btn" data-filter="all">All</button>
+            </div>
+            <button type="button" id="btn-wa-refresh" class="btn-secondary btn-sm">Refresh</button>
+          </div>
+          <div id="wa-listings-container" class="tile-grid"><div class="empty-inline"><p>Open this tab to load WhatsApp listings.</p></div></div>
+
+          <div class="dash-section-head wa-groups-head">
+            <div>
+              <h2>WhatsApp groups</h2>
+              <p class="muted-text">Groups the bot is in appear here by themselves, switched off. Switch a group on to import its listings. Set a default state and area for groups whose posts rarely say where the property is.</p>
+            </div>
+          </div>
+          <div id="wa-groups-container" class="wa-groups-list"></div>
+          <form id="wa-add-group-form" class="wa-add-group" novalidate>
+            <div class="input-group">
+              <label for="wa-group-jid">Add a group by ID</label>
+              <input type="text" id="wa-group-jid" class="input-control" placeholder="1203630000000000@g.us" maxlength="100">
+            </div>
+            <div class="input-group">
+              <label for="wa-group-name">Name</label>
+              <input type="text" id="wa-group-name" class="input-control" placeholder="e.g. UNIBEN Hostels & Apartments" maxlength="120">
+            </div>
+            <button type="submit" class="btn-secondary btn-sm">Add group</button>
+          </form>
         </section>
 
         <!-- System status (read-only) -->
@@ -418,9 +483,9 @@
       if (btn.dataset.action === 'reject') openRejectModal(agentId);
     });
 
-    document.querySelectorAll('.admin-chip-btn').forEach(btn => {
+    document.querySelectorAll('#tab-kyc .admin-chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.admin-chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('#tab-kyc .admin-chip-btn').forEach(b => b.classList.toggle('active', b === btn));
         currentAgentFilter = btn.dataset.filter;
         renderAgentsList();
       });
@@ -522,12 +587,234 @@
     async function loadSqlSchema() {
       const displayBox = document.getElementById('sql-display-box');
       try {
-        const resp = await fetch('supabase_schema.sql');
-        displayBox.textContent = resp.ok ? await resp.text() : '-- See supabase_schema.sql in the project.';
+        const [main, bot] = await Promise.all(['supabase_schema.sql', 'supabase_whatsapp_bot.sql'].map(file =>
+          fetch(file).then(resp => (resp.ok ? resp.text() : '')).catch(() => '')));
+        displayBox.textContent = main
+          ? (bot ? `${main}\n\n${bot}` : main)
+          : '-- See supabase_schema.sql and supabase_whatsapp_bot.sql in the project.';
       } catch (e) {
-        displayBox.textContent = '-- See supabase_schema.sql in the project.';
+        displayBox.textContent = '-- See supabase_schema.sql and supabase_whatsapp_bot.sql in the project.';
       }
     }
+
+    /* ======================================================================
+       WhatsApp listings bot. Everything goes through the whatsapp-listing-action
+       Edge Function, which checks that the signed-in user is an admin.
+       ====================================================================== */
+    let waGroups = [];
+    let waListings = [];
+    let waFilter = 'pending';
+    let waLoaded = false;
+
+    const WA_STATE_BADGES = {
+      pending: '<span class="badge-status pending">Waiting for review</span>',
+      live: '<span class="badge-status verified">Live</span>',
+      paused: '<span class="badge-status closed">Paused</span>',
+      rented: '<span class="badge-status closed">Rented</span>',
+      removed: '<span class="badge-status rejected">Removed</span>'
+    };
+
+    function waAdmin(command, extra = {}) {
+      return window.DOMA_CLOUD.whatsappAction({ action: 'admin', command, ...extra });
+    }
+
+    async function loadWhatsApp() {
+      const listingsBox = document.getElementById('wa-listings-container');
+      listingsBox.innerHTML = '<div class="empty-inline"><p>Loading WhatsApp listings…</p></div>';
+      try {
+        const [groupsData, listingsData] = await Promise.all([waAdmin('list_groups'), waAdmin('list_listings')]);
+        waGroups = groupsData.groups || [];
+        waListings = listingsData.listings || [];
+        waLoaded = true;
+        const pending = listingsData.pending_count ?? waListings.filter(l => l.listing_state === 'pending').length;
+        const badge = document.getElementById('tab-wa-badge');
+        badge.textContent = pending;
+        badge.hidden = !pending;
+        const activateAll = document.getElementById('btn-wa-activate-all');
+        activateAll.hidden = !pending;
+        activateAll.textContent = `Put all ${pending} pending live`;
+        renderWaListings();
+        renderWaGroups();
+      } catch (err) {
+        listingsBox.innerHTML = `<div class="empty-inline"><p><strong>Could not load WhatsApp listings.</strong></p><p>${escapeHtml(err.message)}</p></div>`;
+        document.getElementById('wa-groups-container').innerHTML = '';
+      }
+    }
+
+    function renderWaListings() {
+      const container = document.getElementById('wa-listings-container');
+      const visible = waListings.filter(l => {
+        if (waFilter === 'all') return true;
+        if (waFilter === 'closed') return ['paused', 'rented', 'removed'].includes(l.listing_state);
+        return l.listing_state === waFilter;
+      });
+      if (!visible.length) {
+        const activeGroups = waGroups.filter(g => g.is_active).length;
+        container.innerHTML = `<div class="empty-inline"><p><strong>No listings here.</strong></p><p>${activeGroups ? `The bot reads ${activeGroups} group${activeGroups === 1 ? '' : 's'}. New rentals appear here.` : 'Switch on at least one WhatsApp group below.'}</p></div>`;
+        return;
+      }
+      container.innerHTML = visible.map(item => {
+        const id = escapeHtml(item.id);
+        const media = Array.isArray(item.media) ? item.media : [];
+        const image = media.find(m => m && m.type !== 'video');
+        const imgUrl = safeMediaUrl(image ? image.url : '', 'assets/images/hero_budget_selfcon-sm.webp');
+        const phone = String(item.agent_phone || item.sender_phone || '').replace(/[^0-9]/g, '');
+        const waLink = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hello, this is DOMA about your listing "${item.title}".`)}` : '';
+        const state = item.listing_state;
+        return `
+          <article class="listing-tile">
+            <div class="listing-tile-media">
+              <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
+              <div class="listing-tile-badges">
+                ${typeBadgeHtml(item.type, true)}
+                ${item.verified_agent ? `<span class="card-badge">${icon('check-circle')}Verified agent</span>` : ''}
+              </div>
+              <div class="wa-tile-state">${WA_STATE_BADGES[state] || ''}</div>
+            </div>
+            <div class="listing-tile-body">
+              <div class="listing-tile-price">${escapeHtml(item.price_formatted)} <span>${escapeHtml(item.period || '')}</span></div>
+              <h3 class="listing-tile-title">${escapeHtml(item.title)}</h3>
+              <p class="listing-tile-loc">${icon('pin')}${escapeHtml(item.area)}, ${escapeHtml(item.state)}${item.campus && item.campus !== 'none' ? ` • ${escapeHtml(item.campus)}` : ''}</p>
+              <p class="listing-tile-agent">${escapeHtml([item.spec1, item.spec2].filter(Boolean).join(' • '))}</p>
+              <p class="listing-tile-agent">Agent: <strong>${escapeHtml(item.agent_name || item.sender_name || '—')}</strong> ${phone ? `(+${escapeHtml(phone)})` : '(no number)'} • ${escapeHtml(item.group_name || '')} • ${media.length} photo/video${media.length === 1 ? '' : 's'}</p>
+              ${item.source_text ? `<details class="wa-source"><summary>Original WhatsApp post</summary><p>${escapeHtml(item.source_text)}</p></details>` : ''}
+              <div class="listing-tile-actions">
+                ${state !== 'live' && state !== 'rented' && state !== 'removed' ? `<button type="button" class="btn-admin-action btn-admin-approve" data-wa-action="activate" data-id="${id}">Put live</button>` : ''}
+                ${state === 'live' || state === 'pending' ? `<button type="button" class="btn-admin-action btn-admin-neutral" data-wa-action="pause" data-id="${id}">${state === 'pending' ? 'Keep hidden' : 'Pause'}</button>` : ''}
+                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn-admin-action btn-admin-whatsapp">WhatsApp</a>` : ''}
+                ${state !== 'removed' ? `<button type="button" class="btn-admin-action btn-admin-reject" data-wa-action="remove" data-id="${id}">Remove</button>` : ''}
+              </div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function renderWaGroups() {
+      const container = document.getElementById('wa-groups-container');
+      if (!waGroups.length) {
+        container.innerHTML = '<div class="empty-inline"><p><strong>No groups yet.</strong></p><p>Link the bot to WhatsApp and add its number to your property groups. They appear here within a minute.</p></div>';
+        return;
+      }
+      const stateOptions = selected => ['<option value="">No default state</option>']
+        .concat(NIGERIAN_STATES.map(s => `<option value="${escapeHtml(s.value)}"${s.value === selected ? ' selected' : ''}>${escapeHtml(s.label)}</option>`))
+        .join('');
+      container.innerHTML = waGroups.map(group => {
+        const id = escapeHtml(group.id);
+        return `
+          <div class="wa-group-row${group.is_active ? '' : ' off'}" data-group-id="${id}">
+            <div>
+              <div class="wa-group-name">${escapeHtml(group.display_name || 'Unnamed group')}</div>
+              <div class="wa-group-jid">${escapeHtml(group.group_jid)}</div>
+            </div>
+            <select class="input-control" data-field="default_state" aria-label="Default state for ${escapeHtml(group.display_name || group.group_jid)}">${stateOptions(group.default_state)}</select>
+            <input type="text" class="input-control" data-field="default_area" maxlength="80" placeholder="Default area, e.g. Ugbowo, Benin City" value="${escapeHtml(group.default_area || '')}" aria-label="Default area">
+            <div class="wa-group-actions">
+              <label class="wa-switch"><input type="checkbox" data-field="is_active"${group.is_active ? ' checked' : ''}> Import</label>
+              <button type="button" class="btn-text-danger" data-wa-group-delete="${id}" aria-label="Remove group">${icon('trash')}</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function updateWaGroup(groupId, patch) {
+      try {
+        const { group } = await waAdmin('update_group', { group_id: groupId, ...patch });
+        waGroups = waGroups.map(g => (g.id === group.id ? group : g));
+        renderWaGroups();
+        showToast('is_active' in patch ? (group.is_active ? `Importing from ${group.display_name || 'this group'}.` : 'Group switched off.') : 'Group saved.');
+      } catch (err) {
+        showToast(err.message, 'error');
+        renderWaGroups();
+      }
+    }
+
+    document.getElementById('wa-groups-container').addEventListener('change', (e) => {
+      const row = e.target.closest('[data-group-id]');
+      const fieldName = e.target.dataset.field;
+      if (!row || !fieldName) return;
+      const val = fieldName === 'is_active' ? e.target.checked : e.target.value.trim();
+      updateWaGroup(row.dataset.groupId, { [fieldName]: val });
+    });
+
+    document.getElementById('wa-groups-container').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-wa-group-delete]');
+      if (!btn) return;
+      const group = waGroups.find(g => g.id === btn.dataset.waGroupDelete);
+      if (!group || !confirm(`Remove "${group.display_name || group.group_jid}" from the list? If the bot is still in it, it will come back switched off.`)) return;
+      try {
+        await waAdmin('delete_group', { group_id: group.id });
+        waGroups = waGroups.filter(g => g.id !== group.id);
+        renderWaGroups();
+        showToast('Group removed.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('wa-add-group-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const jid = document.getElementById('wa-group-jid').value.trim();
+      const name = document.getElementById('wa-group-name').value.trim();
+      if (!/@g\.us$/.test(jid)) {
+        showToast('A WhatsApp group ID ends in @g.us.', 'error');
+        return;
+      }
+      try {
+        const { group } = await waAdmin('add_group', { group_jid: jid, display_name: name });
+        waGroups = [group, ...waGroups];
+        renderWaGroups();
+        e.target.reset();
+        showToast('Group added and switched on.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('wa-listings-container').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-wa-action]');
+      if (!btn) return;
+      const item = waListings.find(l => l.id === btn.dataset.id);
+      if (!item) return;
+      const mode = btn.dataset.waAction;
+      if (mode === 'remove' && !confirm(`Remove "${item.title}"? It will not be shown on DOMA.`)) return;
+      btn.disabled = true;
+      try {
+        await waAdmin('update_listing', { listing_id: item.id, mode });
+        showToast(mode === 'activate' ? 'Listing is live.' : mode === 'pause' ? 'Listing hidden.' : 'Listing removed.');
+        await loadWhatsApp();
+        await loadAdminData();
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btn-wa-activate-all').addEventListener('click', async (e) => {
+      if (!confirm('Put every WhatsApp listing that is waiting for review live? Check the original posts first.')) return;
+      e.target.disabled = true;
+      try {
+        const { activated } = await waAdmin('activate_all');
+        showToast(`${activated} listing${activated === 1 ? '' : 's'} now live.`);
+        await loadWhatsApp();
+        await loadAdminData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('#wa-listing-filters .admin-chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#wa-listing-filters .admin-chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        waFilter = btn.dataset.filter;
+        renderWaListings();
+      });
+    });
+    document.getElementById('btn-wa-refresh').addEventListener('click', loadWhatsApp);
+    document.querySelector('[data-tab="tab-whatsapp"]').addEventListener('click', () => {
+      if (!waLoaded) loadWhatsApp();
+    });
 
     document.getElementById('btn-copy-sql').addEventListener('click', () => {
       navigator.clipboard.writeText(document.getElementById('sql-display-box').textContent)

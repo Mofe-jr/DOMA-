@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My WhatsApp listings | DOMA.ng</title>
+  <meta name="description" content="Manage the properties DOMA listed from your WhatsApp posts: edit, mark rented or remove.">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffd000'><path d='M12 2L2 12h3v8h6v-6h2v6h6v-8h3L12 2z'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="index.css">
+  <style>
+    .manage-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 0 20px; }
+    .manage-toolbar .search-field { flex: 1 1 260px; max-width: 420px; }
+    .manage-state { position: absolute; top: 10px; right: 10px; }
+    .listing-tile-media { position: relative; }
+    .badge-status.rented, .badge-status.removed { color: var(--text-2); background: var(--surface-2); border-color: var(--line-2); }
+    .manage-specs { color: var(--text-2); font-size: var(--fs-sm); margin: 4px 0 0; }
+    .manage-note { margin: 0 0 18px; }
+    .manage-edit-grid { display: grid; gap: 12px; }
+    .manage-empty { text-align: center; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#maincontent">Skip to main content</a>
+
+  <header class="site-header" id="main-header">
+    <div class="container nav-container">
+      <a href="index.html" class="brand-logo" aria-label="DOMA home">
+        <span class="brand-symbol" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-home"></use></svg></span>
+        <span class="brand-name">DOMA<span>.ng</span></span>
+      </a>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <ul class="nav-links">
+          <li><a href="index.html" class="nav-link">Home</a></li>
+          <li><a href="listings.html" class="nav-link">Browse homes</a></li>
+          <li><a href="agent-portal.html" class="nav-link">For agents</a></li>
+          <li><a href="valuation.html" class="nav-link">Rent check</a></li>
+          <li><a href="payment.html" class="nav-link">Payments</a></li>
+          <li id="nav-dash-item" hidden><a href="dashboard.html" class="nav-link">My dashboard</a></li>
+          <li id="nav-admin-item" hidden><a href="admin.html" class="nav-link nav-link-admin">Admin</a></li>
+          <li class="nav-mobile-only"><a href="listings.html?filter=saved" class="nav-link">Saved listings <span class="wishlist-count">0</span></a></li>
+          <li class="nav-mobile-only"><a href="agent-portal.html#list" class="nav-link">List a property <svg class="icon" aria-hidden="true"><use href="icons.svg#i-arrow-right"></use></svg></a></li>
+          <li id="nav-signout-item" class="nav-mobile-only" hidden><button type="button" class="nav-link nav-signout" id="nav-signout-btn">Sign out <svg class="icon" aria-hidden="true"><use href="icons.svg#i-log-out"></use></svg></button></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="listings.html?filter=saved" class="btn-wishlist" aria-label="Saved listings" title="Saved listings">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#i-heart"></use></svg>
+          <span class="btn-wishlist-label">Saved</span>
+          <span class="wishlist-count">0</span>
+        </a>
+        <a href="auth.html" class="btn-account" id="nav-account-btn">
+          <span class="btn-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-log-in"></use></svg></span>
+          <span class="btn-label">Sign in</span>
+        </a>
+        <a href="agent-portal.html" class="btn-primary btn-list-property">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#i-plus"></use></svg>
+          <span>List a property</span>
+        </a>
+        <button type="button" class="menu-toggle" id="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+          <svg class="icon icon-open" aria-hidden="true"><use href="icons.svg#i-menu"></use></svg>
+          <svg class="icon icon-close" aria-hidden="true"><use href="icons.svg#i-x"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="maincontent" class="page-shell">
+    <div class="container">
+      <div id="manage-loading" class="page-loading" role="status">Opening your listings…</div>
+
+      <section id="manage-error" class="gate-card" hidden>
+        <div class="gate-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-lock"></use></svg></div>
+        <h1>This link does not work</h1>
+        <p id="manage-error-text">Open the latest link the DOMA WhatsApp bot sent you, or message the bot <strong>LINK</strong> to get it again.</p>
+        <a href="listings.html" class="btn-primary">Browse homes</a>
+      </section>
+
+      <div id="manage-screen" hidden>
+        <div class="page-title-row">
+          <div>
+            <h1 class="page-title" id="manage-title">Your WhatsApp listings</h1>
+            <p class="page-lede">Properties DOMA listed from your WhatsApp posts. Keep them up to date so renters only see what is still available.</p>
+          </div>
+        </div>
+
+        <div class="callout-box blue manage-note">
+          <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-info"></use></svg>Keep this link private</div>
+          <p class="muted-text">Anyone with this link can change these listings. New listings and changes to a title, location or details go live after a quick review; rent changes apply straight away.</p>
+        </div>
+
+        <div class="manage-toolbar" id="manage-toolbar">
+          <div class="admin-filter-chips" role="group" aria-label="Filter listings">
+            <button type="button" class="admin-chip-btn active" data-filter="all">All</button>
+            <button type="button" class="admin-chip-btn" data-filter="live">Live</button>
+            <button type="button" class="admin-chip-btn" data-filter="pending">Waiting for review</button>
+            <button type="button" class="admin-chip-btn" data-filter="rented">Rented</button>
+          </div>
+          <label class="search-field">
+            <span class="visually-hidden">Search your listings</span>
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#i-search"></use></svg>
+            <input type="search" id="manage-search" class="input-control" placeholder="Search title or area…">
+          </label>
+        </div>
+
+        <div id="manage-grid" class="tile-grid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Edit dialog -->
+  <div class="modal-backdrop" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-content">
+      <button type="button" class="modal-close-btn" id="btn-close-edit" aria-label="Close">&times;</button>
+      <h3 id="edit-modal-title" class="modal-title">Edit listing</h3>
+      <form id="edit-form" class="manage-edit-grid" novalidate>
+        <div class="input-group">
+          <label for="edit-title">Title</label>
+          <input type="text" id="edit-title" class="input-control" required maxlength="140">
+        </div>
+        <div class="form-row">
+          <div class="input-group">
+            <label for="edit-price">Rent (₦)</label>
+            <input type="number" id="edit-price" class="input-control" required min="1" step="1000" inputmode="numeric">
+          </div>
+          <div class="input-group">
+            <label for="edit-period">Billing period</label>
+            <select id="edit-period" class="input-control">
+              <option value="/year">Per year</option>
+              <option value="/semester">Per semester</option>
+              <option value="/month">Per month</option>
+              <option value=" (2 Yrs)">2 years upfront</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="input-group">
+            <label for="edit-area">Area</label>
+            <input type="text" id="edit-area" class="input-control" required maxlength="80" placeholder="e.g. Ugbowo, Benin City">
+          </div>
+          <div class="input-group">
+            <label for="edit-address">Street or landmark</label>
+            <input type="text" id="edit-address" class="input-control" maxlength="200">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="input-group">
+            <label for="edit-spec1">What is let</label>
+            <input type="text" id="edit-spec1" class="input-control" maxlength="60" placeholder="e.g. Self-contain">
+          </div>
+          <div class="input-group">
+            <label for="edit-spec2">Key features</label>
+            <input type="text" id="edit-spec2" class="input-control" maxlength="60" placeholder="e.g. Borehole &amp; prepaid meter">
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-edit" class="btn-secondary">Cancel</button>
+          <button type="submit" id="btn-save-edit" class="btn-primary">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <div>&copy; 2026 DOMA Nigeria. All rights reserved.</div>
+        <div>Always inspect a property in person before paying any money.</div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="ui.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js" integrity="sha256-JOjADcJdpCDudBBotgvNtfYss1mNiDQFis837G7hpyQ=" crossorigin="anonymous"></script>
+  <script src="config.js"></script>
+  <script>
+    // The link's token is the only credential: the Edge Function checks it on every request.
+    const params = new URLSearchParams(window.location.search);
+    const catalogToken = params.get('catalog') || '';
+    const listingId = params.get('listing') || '';
+    const manageToken = params.get('token') || '';
+    const singleMode = !catalogToken && listingId && manageToken;
+
+    let items = [];
+    let currentFilter = 'all';
+    let editingId = null;
+
+    const STATE_BADGES = {
+      live: '<span class="badge-status verified">Live</span>',
+      pending: '<span class="badge-status pending">Waiting for review</span>',
+      paused: '<span class="badge-status pending">Paused by DOMA</span>',
+      rented: '<span class="badge-status rented">Rented</span>',
+      removed: '<span class="badge-status removed">Removed</span>'
+    };
+
+    function credentials() {
+      return singleMode ? { listing_id: listingId, manage_token: manageToken } : { catalog_token: catalogToken };
+    }
+
+    function showError(message) {
+      document.getElementById('manage-loading').hidden = true;
+      document.getElementById('manage-screen').hidden = true;
+      document.getElementById('manage-error').hidden = false;
+      if (message) document.getElementById('manage-error-text').textContent = message;
+    }
+
+    async function load() {
+      if (!catalogToken && !singleMode) {
+        showError();
+        return;
+      }
+      try {
+        const data = await window.DOMA_CLOUD.whatsappAction({ action: singleMode ? 'manage_get' : 'catalog_get', ...credentials() });
+        items = singleMode ? [data.item] : (data.items || []);
+        if (data.agent_name) document.getElementById('manage-title').textContent = `${data.agent_name}'s WhatsApp listings`;
+        if (singleMode) {
+          document.getElementById('manage-title').textContent = 'Your WhatsApp listing';
+          document.getElementById('manage-toolbar').hidden = true;
+        }
+        document.getElementById('manage-loading').hidden = true;
+        document.getElementById('manage-screen').hidden = false;
+        render();
+      } catch (err) {
+        showError(/wrong|incomplete|no longer/i.test(err.message) ? null : err.message);
+      }
+    }
+
+    function render() {
+      const grid = document.getElementById('manage-grid');
+      const query = document.getElementById('manage-search').value.toLowerCase().trim();
+      const visible = items.filter(item => {
+        if (currentFilter === 'live' && item.listing_state !== 'live') return false;
+        if (currentFilter === 'pending' && !['pending', 'paused'].includes(item.listing_state)) return false;
+        if (currentFilter === 'rented' && item.listing_state !== 'rented') return false;
+        if (currentFilter === 'all' && item.listing_state === 'removed') return false;
+        return !query || `${item.title} ${item.area} ${item.state}`.toLowerCase().includes(query);
+      });
+
+      if (!visible.length) {
+        grid.innerHTML = `<div class="empty-inline manage-empty"><p><strong>${items.length ? 'No listings match.' : 'No listings yet.'}</strong></p><p>${items.length ? 'Try another filter or clear the search box.' : 'Post a property with photos, the rent and the location in a DOMA WhatsApp group.'}</p></div>`;
+        return;
+      }
+
+      grid.innerHTML = visible.map(item => {
+        const id = escapeHtml(item.id);
+        const img = safeMediaUrl(item.image || '', 'assets/images/hero_budget_selfcon-sm.webp');
+        const open = item.listing_state !== 'rented' && item.listing_state !== 'removed';
+        const specs = [item.spec1, item.spec2].filter(Boolean).map(escapeHtml).join(' • ');
+        return `
+          <article class="listing-tile">
+            <div class="listing-tile-media">
+              <img src="${escapeHtml(img)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
+              <div class="listing-tile-badges">${typeBadgeHtml(item.type, true)}</div>
+              <div class="manage-state">${STATE_BADGES[item.listing_state] || ''}</div>
+            </div>
+            <div class="listing-tile-body">
+              <div class="listing-tile-price">${escapeHtml(item.price_formatted)} <span>${escapeHtml(item.period || '')}</span></div>
+              <h3 class="listing-tile-title">${escapeHtml(item.title)}</h3>
+              <p class="listing-tile-loc">${icon('pin')}${escapeHtml(item.area)}, ${escapeHtml(item.state)}</p>
+              ${specs ? `<p class="manage-specs">${specs}</p>` : ''}
+              <div class="listing-tile-actions">
+                ${open ? `<button type="button" class="btn-secondary btn-sm" data-action="edit" data-id="${id}">Edit</button>` : ''}
+                ${open ? `<button type="button" class="btn-secondary btn-sm" data-action="rented" data-id="${id}">Mark rented</button>` : ''}
+                ${item.listing_state === 'rented' ? `<button type="button" class="btn-secondary btn-sm" data-action="relist" data-id="${id}">List again</button>` : ''}
+                ${item.listing_state !== 'removed' ? `<button type="button" class="btn-secondary btn-sm btn-danger-outline" data-action="remove" data-id="${id}">Remove</button>` : ''}
+              </div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    async function change(id, payload, successMessage) {
+      try {
+        const body = singleMode
+          ? { action: 'manage_update', ...credentials(), ...payload }
+          : { action: 'catalog_update', ...credentials(), listing_id: id, ...payload };
+        const { item } = await window.DOMA_CLOUD.whatsappAction(body);
+        items = items.map(existing => (existing.id === item.id ? item : existing));
+        render();
+        showToast(successMessage);
+        return true;
+      } catch (err) {
+        showToast(err.message, 'error');
+        return false;
+      }
+    }
+
+    document.getElementById('manage-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const item = items.find(i => i.id === btn.dataset.id);
+      if (!item) return;
+      const action = btn.dataset.action;
+      if (action === 'edit') openEdit(item);
+      if (action === 'rented' && confirm(`Mark "${item.title}" as rented? It will come off DOMA.`)) change(item.id, { mode: 'rented' }, 'Marked as rented. Congratulations!');
+      if (action === 'relist') change(item.id, { mode: 'relist' }, 'Listed again. It will go live after a quick review.');
+      if (action === 'remove' && confirm(`Remove "${item.title}" from DOMA? This cannot be undone.`)) change(item.id, { mode: 'remove' }, 'Listing removed.');
+    });
+
+    document.querySelectorAll('#manage-toolbar .admin-chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#manage-toolbar .admin-chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        currentFilter = btn.dataset.filter;
+        render();
+      });
+    });
+    document.getElementById('manage-search').addEventListener('input', render);
+
+    // Edit dialog
+    const editModal = document.getElementById('edit-modal');
+    const field = id => document.getElementById(id);
+    function openEdit(item) {
+      editingId = item.id;
+      field('edit-title').value = item.title || '';
+      field('edit-price').value = item.price || '';
+      field('edit-period').value = item.period || '/year';
+      field('edit-area').value = item.area || '';
+      field('edit-address').value = item.address || '';
+      field('edit-spec1').value = item.spec1 || '';
+      field('edit-spec2').value = item.spec2 || '';
+      editModal.classList.add('open');
+      field('edit-title').focus();
+    }
+    function closeEdit() {
+      editModal.classList.remove('open');
+      editingId = null;
+    }
+    field('btn-cancel-edit').addEventListener('click', closeEdit);
+    field('btn-close-edit').addEventListener('click', closeEdit);
+    editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEdit(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editModal.classList.contains('open')) closeEdit(); });
+
+    field('edit-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const item = items.find(i => i.id === editingId);
+      if (!item) return;
+      const next = {
+        title: field('edit-title').value.trim(),
+        price: Number(field('edit-price').value),
+        period: field('edit-period').value,
+        area: field('edit-area').value.trim(),
+        address: field('edit-address').value.trim(),
+        spec1: field('edit-spec1').value.trim(),
+        spec2: field('edit-spec2').value.trim()
+      };
+      if (next.title.length < 3 || next.area.length < 3) {
+        showToast('Please give a title and an area.', 'error');
+        return;
+      }
+      if (!(next.price > 0)) {
+        showToast('Please enter the rent in naira.', 'error');
+        return;
+      }
+      // Send only what changed, so a rent change alone keeps the listing live.
+      const updates = {};
+      Object.entries(next).forEach(([key, val]) => {
+        if (String(val) !== String(item[key] ?? '')) updates[key] = val;
+      });
+      if (!Object.keys(updates).length) {
+        closeEdit();
+        return;
+      }
+      const btn = field('btn-save-edit');
+      btn.disabled = true;
+      const saved = await change(item.id, { updates }, 'Changes saved.');
+      btn.disabled = false;
+      if (saved) closeEdit();
+    });
+
+    load();
+  </script>
+</body>
+</html>

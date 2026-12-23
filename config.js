@@ -369,6 +369,31 @@ class DomaCloudService {
   }
 
   // ==========================================
+  // WHATSAPP LISTINGS BOT (Edge Function)
+  // ==========================================
+  /**
+   * Calls the whatsapp-listing-action Edge Function. Agents use it from
+   * manage.html with their private link's token; admins from admin.html with
+   * their session, which supabase-js sends automatically.
+   */
+  async whatsappAction(body) {
+    const client = this.requireClient();
+    const { data, error } = await client.functions.invoke('whatsapp-listing-action', { body });
+    if (error) {
+      let message = error.message;
+      try {
+        const payload = await error.context.json();
+        if (payload && payload.error) message = payload.error;
+      } catch (e) {}
+      if (/Failed to send a request|FunctionsFetchError/i.test(message || '')) {
+        message = 'The WhatsApp service is not reachable. Check that the whatsapp-listing-action function is deployed.';
+      }
+      throw new Error(message || 'The WhatsApp service did not respond.');
+    }
+    return data;
+  }
+
+  // ==========================================
   // CLOUDINARY CDN DIRECT UPLOAD
   // ==========================================
   uploadToCloudinary(file, onProgress) {
