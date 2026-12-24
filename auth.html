@@ -11,6 +11,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DOMA">
 </head>
 <body>
   <a class="skip-link" href="#maincontent">Skip to main content</a>
@@ -302,12 +308,19 @@
     const tabSignup = document.getElementById('tab-btn-signup');
 
     const ROLE_HOME = { student: 'dashboard.html', tenant: 'dashboard.html', agent: 'agent-portal.html', admin: 'admin.html' };
-    const ALLOWED_NEXT = ['dashboard.html', 'agent-portal.html', 'admin.html', 'listings.html', 'payment.html'];
+    const ALLOWED_NEXT = ['dashboard.html', 'agent-portal.html', 'admin.html', 'listings.html', 'payment.html', 'listing.html', 'messages.html'];
 
-    // Only same-site pages from a fixed list, so ?next= cannot send people elsewhere
+    // Only same-site pages from a fixed list, so ?next= cannot send people elsewhere.
+    // The page's own query is kept (e.g. listing.html?id=…&chat=1 returns to that listing).
     function destinationFor(user) {
       const next = params.get('next');
-      if (next && ALLOWED_NEXT.includes(next)) return next;
+      if (next) {
+        try {
+          const url = new URL(next, window.location.href);
+          const page = url.pathname.split('/').pop();
+          if (url.origin === window.location.origin && ALLOWED_NEXT.includes(page)) return page + url.search;
+        } catch (e) {}
+      }
       return ROLE_HOME[user.role] || 'dashboard.html';
     }
 

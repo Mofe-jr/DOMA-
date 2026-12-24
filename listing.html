@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home details | DOMA.ng</title>
+  <meta name="description" content="Photos, video, rent, location and the agent for a home on DOMA.ng.">
+  <meta name="theme-color" content="#0a0a0b">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffd000'><path d='M12 2L2 12h3v8h6v-6h2v6h6v-8h3L12 2z'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="index.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DOMA">
+</head>
+<body>
+  <a class="skip-link" href="#maincontent">Skip to main content</a>
+
+  <header class="site-header" id="main-header">
+    <div class="container nav-container">
+      <a href="index.html" class="brand-logo" aria-label="DOMA home">
+        <span class="brand-symbol" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-home"></use></svg></span>
+        <span class="brand-name">DOMA<span>.ng</span></span>
+      </a>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <ul class="nav-links">
+          <li><a href="index.html" class="nav-link">Home</a></li>
+          <li><a href="listings.html" class="nav-link">Browse homes</a></li>
+          <li><a href="agent-portal.html" class="nav-link">For agents</a></li>
+          <li><a href="valuation.html" class="nav-link">Rent check</a></li>
+          <li><a href="payment.html" class="nav-link">Payments</a></li>
+          <li id="nav-dash-item" hidden><a href="dashboard.html" class="nav-link">My dashboard</a></li>
+          <li id="nav-admin-item" hidden><a href="admin.html" class="nav-link nav-link-admin">Admin</a></li>
+          <li class="nav-mobile-only"><a href="listings.html?filter=saved" class="nav-link">Saved listings <span class="wishlist-count">0</span></a></li>
+          <li class="nav-mobile-only"><a href="agent-portal.html#list" class="nav-link">List a property <svg class="icon" aria-hidden="true"><use href="icons.svg#i-arrow-right"></use></svg></a></li>
+          <li id="nav-signout-item" class="nav-mobile-only" hidden><button type="button" class="nav-link nav-signout" id="nav-signout-btn">Sign out <svg class="icon" aria-hidden="true"><use href="icons.svg#i-log-out"></use></svg></button></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="listings.html?filter=saved" class="btn-wishlist" aria-label="Saved listings" title="Saved listings">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#i-heart"></use></svg>
+          <span class="btn-wishlist-label">Saved</span>
+          <span class="wishlist-count">0</span>
+        </a>
+        <a href="auth.html" class="btn-account" id="nav-account-btn">
+          <span class="btn-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-log-in"></use></svg></span>
+          <span class="btn-label">Sign in</span>
+        </a>
+        <a href="agent-portal.html" class="btn-primary btn-list-property">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#i-plus"></use></svg>
+          <span>List a property</span>
+        </a>
+        <button type="button" class="menu-toggle" id="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+          <svg class="icon icon-open" aria-hidden="true"><use href="icons.svg#i-menu"></use></svg>
+          <svg class="icon icon-close" aria-hidden="true"><use href="icons.svg#i-x"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="maincontent" class="page-shell listing-page">
+    <div class="container">
+      <div id="listing-loading" class="page-loading" role="status">Loading this home…</div>
+
+      <section id="listing-missing" class="gate-card" hidden>
+        <div class="gate-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-search"></use></svg></div>
+        <h1>This home is no longer listed</h1>
+        <p>It may have been rented or removed. There are plenty more to see.</p>
+        <a href="listings.html" class="btn-primary">Browse homes</a>
+      </section>
+
+      <article id="listing-view" hidden>
+        <nav class="listing-crumbs" aria-label="Breadcrumb">
+          <a href="listings.html">Browse homes</a>
+          <span aria-hidden="true">/</span>
+          <a id="crumb-area" href="listings.html">This area</a>
+        </nav>
+
+        <div class="callout-box listing-not-live" id="listing-not-live" hidden>
+          <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-lock"></use></svg>Not live yet</div>
+          <p class="muted-text">Only you can see this page: the listing is waiting for review or has been paused.</p>
+        </div>
+
+        <div class="listing-layout">
+          <div class="listing-main">
+            <div class="listing-gallery" id="listing-gallery"></div>
+            <section class="listing-panel" id="listing-details"></section>
+            <section class="listing-panel" id="listing-map-section">
+              <div class="listing-panel-head">
+                <h2>Location</h2>
+                <a id="listing-map-link" class="btn-secondary btn-sm" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-external"></use></svg>Open in Google Maps</a>
+              </div>
+              <div class="listing-map" id="listing-map" role="img" aria-label="Map of the area"></div>
+              <p class="muted-text listing-map-note">The shaded circle shows the area, not the exact house. Confirm the address with the agent before you go.</p>
+            </section>
+          </div>
+          <aside class="listing-side">
+            <div class="listing-panel listing-summary" id="listing-summary"></div>
+          </aside>
+        </div>
+
+        <section class="listing-similar" id="listing-similar" hidden>
+          <h2>More homes like this</h2>
+          <div class="properties-grid" id="similar-grid"></div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="brand-logo" aria-label="DOMA home">
+            <span class="brand-symbol" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-home"></use></svg></span>
+            <span class="brand-name">DOMA<span>.ng</span></span>
+          </a>
+          <p>Houses, student hostels and stores to let across Nigeria, listed by agents whose CAC and NIN we have checked.</p>
+        </div>
+
+        <div class="footer-col">
+          <h5>Explore</h5>
+          <ul class="footer-links">
+            <li><a href="listings.html?filter=house">Houses for rent</a></li>
+            <li><a href="listings.html?filter=student">Student hostels</a></li>
+            <li><a href="listings.html?filter=under-300k">Under ₦300k</a></li>
+            <li><a href="listings.html?filter=store">Stores to let</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h5>Agents</h5>
+          <ul class="footer-links">
+            <li><a href="agent-portal.html">Agent portal</a></li>
+            <li><a href="auth.html?mode=signup&amp;role=agent">Register as an agent</a></li>
+            <li><a href="payment.html?service=verification">Verification fee</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h5>Tools</h5>
+          <ul class="footer-links">
+            <li><a href="valuation.html">Rent check</a></li>
+            <li><a href="valuation.html#move-in">Move-in cost calculator</a></li>
+            <li><a href="listings.html?filter=saved">Saved listings</a></li>
+            <li><a href="dashboard.html">My dashboard</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h5>Legal</h5>
+          <ul class="footer-links">
+            <li><a href="#">Terms of service</a></li>
+            <li><a href="#">Privacy policy</a></li>
+            <li><a href="#">Agent code of conduct</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>&copy; 2026 DOMA Nigeria. All rights reserved.</div>
+        <div>Always inspect a property in person before paying any money.</div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="ui.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js" integrity="sha256-JOjADcJdpCDudBBotgvNtfYss1mNiDQFis837G7hpyQ=" crossorigin="anonymous"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="listing.js"></script>
+</body>
+</html>

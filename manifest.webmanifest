@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "DOMA - Homes, hostels & stores to rent",
+  "short_name": "DOMA",
+  "description": "Houses, student hostels and stores to let across Nigeria. Browse on the map, chat with agents and get alerts for new messages.",
+  "start_url": "./index.html?source=app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "lang": "en-NG",
+  "categories": ["lifestyle", "business"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Browse homes", "short_name": "Browse", "url": "./listings.html", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Messages", "url": "./messages.html", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Saved homes", "short_name": "Saved", "url": "./listings.html?filter=saved", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

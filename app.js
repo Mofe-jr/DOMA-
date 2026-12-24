@@ -21,6 +21,10 @@ let currentTileLayerType = 'dark'; // 'dark' | 'streets' | 'satellite'
 let currentActiveMarker = null;
 let activeListingId = null;
 let markerSource = []; // listings currently drawn on the map (before grouping)
+let mapAreaBounds = null; // "Search this area": the list shows only homes inside these bounds
+let followMapMoves = false; // "Update the list as I move the map"
+let userMovedMap = false; // the last map move came from the visitor, not from code
+const markersByListing = new Map(); // listing id -> its price pin, or the group it is in
 let campusLayer = null;
 let campusesVisible = true;
 
@@ -777,6 +781,11 @@ function renderListingsGrid(filter = 'all', searchQuery = '', stateFilter = 'all
     );
   }
 
+  // "Search this area" / "Update the list as I move the map"
+  if (mapAreaBounds) {
+    filtered = filtered.filter(l => mapAreaBounds.contains([l.lat || 6.4474, l.lng || 3.4723]));
+  }
+
   const isMapOnly = document.querySelector('.view-mode-btn.active')?.dataset.mode === 'map';
 
   if (filtered.length === 0) {
@@ -788,7 +797,10 @@ function renderListingsGrid(filter = 'all', searchQuery = '', stateFilter = 'all
     const titleEl = emptyState.querySelector('.empty-state-title');
     const descEl = emptyState.querySelector('.empty-state-desc');
 
-    if (searchQuery || (stateFilter && stateFilter !== 'all') || (campusFilter && campusFilter !== 'all') || filter === 'under-300k') {
+    if (mapAreaBounds && !searchQuery) {
+      titleEl.textContent = 'No homes in this part of the map';
+      descEl.textContent = 'Zoom out or move the map, or tap "Show all" above the map to see every area again.';
+    } else if (searchQuery || (stateFilter && stateFilter !== 'all') || (campusFilter && campusFilter !== 'all') || filter === 'under-300k') {
       titleEl.textContent = 'No matching properties found';
       descEl.textContent = 'Try adjusting your search criteria, clearing filters, or loading sample student & residential listings!';
     } else if (filter === 'my-listings') {
@@ -813,9 +825,9 @@ function renderListingsGrid(filter = 'all', searchQuery = '', stateFilter = 'all
     });
   }
 
-  // Update map markers
+  // Update map markers (an area search keeps the map where the visitor put it)
   if (leafletMap) {
-    refreshMapMarkers(filtered);
+    refreshMapMarkers(filtered, { fit: !mapAreaBounds });
   }
 }
 
@@ -879,6 +891,12 @@ function createPropertyCardElement(item) {
   const article = document.createElement('article');
   article.className = 'property-card';
   article.dataset.category = item.type;
+  article.dataset.listingId = item.id;
+  // Light up this home's pin while the card is hovered or focused
+  article.addEventListener('mouseenter', () => highlightMapListing(item.id, true));
+  article.addEventListener('mouseleave', () => highlightMapListing(item.id, false));
+  article.addEventListener('focusin', () => highlightMapListing(item.id, true));
+  article.addEventListener('focusout', () => highlightMapListing(item.id, false));
 
   const slides = cardSlides(item);
   const mediaHtml = slides.length
@@ -925,7 +943,7 @@ function createPropertyCardElement(item) {
           <span class="card-distance-pill">${icon('navigation')}${(item.distanceKm < 1 ? Math.round(item.distanceKm * 1000) + ' m' : item.distanceKm.toFixed(1) + ' km')}</span>
         ` : ''}
       </div>
-      <h3 class="card-title">${escapeHtml(item.title)}</h3>
+      <h3 class="card-title"><a href="${escapeHtml(listingUrl(item.id))}" class="card-title-link">${escapeHtml(item.title)}</a></h3>
       <div class="card-location">
         ${icon('pin')}
         <span>${escapeHtml(listingPlaceText(item))}</span>
@@ -943,12 +961,15 @@ function createPropertyCardElement(item) {
           <div class="agent-text">
             <div class="agent-name">
               <span>${escapeHtml(item.agentName || 'Agent')}</span>
-              ${item.isSample ? '' : `<span class="kyc-tick" title="KYC-verified agent">${icon('shield')}</span>`}
+              ${item.agentId && !item.isSample ? `<span class="kyc-tick" title="KYC-verified agent">${icon('shield')}</span>` : ''}
             </div>
             <div class="agent-agency">${escapeHtml(item.agentAgency || '')}</div>
           </div>
         </div>
         <div class="card-actions">
+          <button type="button" class="btn-card-chat" data-card-chat hidden aria-label="Chat with the agent on DOMA" title="Chat on DOMA">
+            ${icon('message')}<span>Chat</span>
+          </button>
           <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn-card-action whatsapp" aria-label="Chat with the agent on WhatsApp" title="WhatsApp">
             ${icon('message')}
           </a>
@@ -981,11 +1002,21 @@ function createPropertyCardElement(item) {
     article.querySelector('.card-media-nav.next').addEventListener('click', (e) => { e.stopPropagation(); show(current + 1); });
   }
 
-  // Clicking a card focuses it on the map, or opens the map page where there is none
+  // In-app chat, for agents with a DOMA account (not WhatsApp-imported listings)
+  const chatBtn = article.querySelector('[data-card-chat]');
+  if (!item.isSample && !isOwn) {
+    chatEnabledFor(item.id).then(enabled => { if (enabled) chatBtn.hidden = false; });
+  }
+  chatBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openListingChat(item.id, chatBtn);
+  });
+
+  // Clicking a card focuses it on the map, or opens its page where there is no map
   article.addEventListener('click', (e) => {
     if (e.target.closest('button') || e.target.closest('a') || e.target.closest('video')) return;
     if (!leafletMap) {
-      window.location.href = `listings.html?q=${encodeURIComponent(item.area || '')}`;
+      window.location.href = listingUrl(item.id);
       return;
     }
     leafletMap.flyTo([item.lat || 6.4474, item.lng || 3.4723], 14, { duration: 0.8 });
@@ -1353,15 +1384,8 @@ function initInteractiveMap() {
     });
 
     searchAreaBtn.addEventListener('click', () => {
-      const bounds = leafletMap.getBounds();
-      const inView = currentListings.filter(item => {
-        const lat = item.lat || 6.4474;
-        const lng = item.lng || 3.4723;
-        return bounds.contains([lat, lng]);
-      });
-
-      refreshMapMarkers(inView);
-      showToast(`${inView.length} properties in this map area`, 'info');
+      const shown = applyMapArea(leafletMap.getBounds());
+      showToast(`${shown} ${shown === 1 ? 'home' : 'homes'} in this map area`, 'info');
       searchAreaBtn.style.display = 'none';
     });
   }
@@ -1422,6 +1446,37 @@ function initInteractiveMap() {
     if (layerMenu) layerMenu.classList.remove('open');
     if (autocompleteList) autocompleteList.classList.remove('open');
   });
+
+  // Moves the visitor makes (drag, wheel, pinch, keys), as opposed to flyTo/fitBounds from code
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(type => {
+    mapEl.addEventListener(type, () => { userMovedMap = true; }, { passive: true });
+  });
+  leafletMap.on('moveend', () => {
+    if (followMapMoves && userMovedMap) applyMapArea(leafletMap.getBounds());
+    userMovedMap = false;
+    updateInViewCount();
+  });
+
+  const followToggle = document.querySelector('#map-follow-toggle');
+  if (followToggle) {
+    followToggle.addEventListener('change', () => {
+      followMapMoves = followToggle.checked;
+      if (followMapMoves) {
+        applyMapArea(leafletMap.getBounds());
+        if (searchAreaBtn) searchAreaBtn.style.display = 'none';
+      } else {
+        clearMapArea();
+      }
+    });
+  }
+  const clearAreaBtn = document.querySelector('#btn-clear-map-area');
+  if (clearAreaBtn) {
+    clearAreaBtn.addEventListener('click', () => {
+      if (followToggle) followToggle.checked = false;
+      followMapMoves = false;
+      clearMapArea();
+    });
+  }
 
   // Regroup pins and adjust campus labels as the zoom changes
   leafletMap.on('zoomend', () => {
@@ -1628,12 +1683,8 @@ function refreshMapMarkers(listingsToDisplay = currentListings, { fit = true } =
   if (!leafletMap || typeof L === 'undefined') return;
   markerSource = listingsToDisplay;
 
-  const countBadge = document.querySelector('#map-pinned-count');
-  if (countBadge) {
-    countBadge.textContent = `${listingsToDisplay.length} ${listingsToDisplay.length === 1 ? 'property' : 'properties'} on the map`;
-  }
-
   drawListingMarkers();
+  updateInViewCount();
 
   if (fit && listingsToDisplay.length > 0 && !currentActiveMarker) {
     const bounds = listingsToDisplay.map(item => [item.lat || 6.4474, item.lng || 3.4723]);
@@ -1645,10 +1696,82 @@ function refreshMapMarkers(listingsToDisplay = currentListings, { fit = true } =
 // Pins closer than one grid cell on screen share a bubble; zoom in to split them
 const CLUSTER_CELL_PX = { x: 74, y: 44 };
 
+// --- Map area search, "homes in view" count, and card <-> pin links ---------
+
+function rerenderListings() {
+  renderListingsGrid(currentCategoryFilter, currentSearchQuery, currentStateFilter, currentCampusFilter, currentBudgetFilter);
+}
+
+/** Shows only the homes inside `bounds` in the list and on the map; returns how many. */
+function applyMapArea(bounds) {
+  mapAreaBounds = bounds;
+  rerenderListings();
+  const clearBtn = document.querySelector('#btn-clear-map-area');
+  if (clearBtn) clearBtn.hidden = false;
+  return markerSource.length;
+}
+
+function clearMapArea() {
+  if (!mapAreaBounds) return;
+  mapAreaBounds = null;
+  const clearBtn = document.querySelector('#btn-clear-map-area');
+  if (clearBtn) clearBtn.hidden = true;
+  rerenderListings();
+}
+
+// "12 homes in view": the drawn homes inside what the map shows right now.
+function updateInViewCount() {
+  const badge = document.querySelector('#map-pinned-count');
+  if (!badge || !leafletMap) return;
+  const bounds = leafletMap.getBounds();
+  const inView = markerSource.filter(item => bounds.contains([item.lat || 6.4474, item.lng || 3.4723])).length;
+  const total = markerSource.length;
+  const noun = n => (n === 1 ? 'home' : 'homes');
+  badge.textContent = inView === total
+    ? `${total} ${noun(total)} on the map`
+    : `${inView} of ${total} ${noun(total)} in view`;
+}
+
+function canHover() {
+  return !!(window.matchMedia && window.matchMedia('(hover: hover)').matches);
+}
+
+// Hover preview on a price pin: photo (or video cover), rent, title, area.
+function mapPreviewHtml(item) {
+  const first = cardSlides(item)[0];
+  const still = first ? (first.type === 'video' ? first.poster : first.url) : '';
+  return `
+    <div class="map-preview">
+      ${still ? `<img src="${escapeHtml(still)}" alt="">` : ''}
+      <div class="map-preview-body">
+        <strong>${escapeHtml(item.priceFormatted)}<span>${escapeHtml(item.period || '')}</span></strong>
+        <span class="map-preview-title">${escapeHtml(item.title)}</span>
+        <span class="map-preview-area">${escapeHtml(item.area || '')}${item.state ? `, ${escapeHtml(item.state)}` : ''}</span>
+      </div>
+    </div>`;
+}
+
+// Hovering a card lights up its pin (or the group it is in) and lifts it above the others.
+function highlightMapListing(listingId, on) {
+  const marker = markersByListing.get(listingId);
+  if (!marker) return;
+  const el = marker.getElement && marker.getElement();
+  const pill = el && el.querySelector('.gmap-price-marker, .map-cluster');
+  if (pill) pill.classList.toggle('is-hovered', on);
+  marker.setZIndexOffset(on ? 1000 : (marker.domaBaseZ || 0));
+}
+
+// Hovering a pin lights up its card in the list.
+function setCardMapHover(listingId, on) {
+  const card = document.querySelector(`.property-card[data-listing-id="${CSS.escape(listingId)}"]`);
+  if (card) card.classList.toggle('is-map-hovered', on);
+}
+
 function drawListingMarkers() {
   if (!leafletMap) return;
   mapMarkers.forEach(m => leafletMap.removeLayer(m));
   mapMarkers = [];
+  markersByListing.clear();
 
   const zoom = leafletMap.getZoom();
   const cells = new Map();
@@ -1700,6 +1823,13 @@ function addPriceMarker(item) {
     L.DomEvent.stopPropagation(e);
     selectMapMarker(item, marker);
   });
+  marker.on('mouseover', () => setCardMapHover(item.id, true));
+  marker.on('mouseout', () => setCardMapHover(item.id, false));
+  if (canHover()) {
+    marker.bindTooltip(mapPreviewHtml(item), { direction: 'top', offset: [0, -38], className: 'map-preview-tooltip', opacity: 1 });
+  }
+  marker.domaBaseZ = 0;
+  markersByListing.set(item.id, marker);
   mapMarkers.push(marker);
 }
 
@@ -1718,6 +1848,8 @@ function addClusterMarker(group) {
     title: `${group.length} properties, zoom in to see them`,
     zIndexOffset: 200
   }).addTo(leafletMap);
+  marker.domaBaseZ = 200;
+  group.forEach(item => markersByListing.set(item.id, marker));
 
   marker.on('click', (e) => {
     L.DomEvent.stopPropagation(e);
@@ -1785,6 +1917,10 @@ function openGmapPropertyDrawer(item) {
     <div class="gmap-drawer-address">
       ${icon('pin')}<span>${escapeHtml(listingPlaceText(item))}</span>
     </div>
+    <div class="gmap-drawer-cta">
+      <a href="${escapeHtml(listingUrl(item.id))}" class="btn-primary btn-sm">${icon('arrow-right')}View details</a>
+      <button type="button" class="btn-secondary btn-sm" data-drawer-action="chat" hidden>${icon('message')}Chat</button>
+    </div>
     <div class="gmap-drawer-actions">
       <button type="button" class="gmap-drawer-btn primary" data-drawer-action="directions">
         ${icon('navigation')}Directions
@@ -1804,6 +1940,11 @@ function openGmapPropertyDrawer(item) {
   // Handlers are bound to this item directly; listing data never reaches inline JS
   content.querySelector('[data-drawer-action="directions"]').addEventListener('click', () => openDirectionsForListing(item));
   content.querySelector('[data-drawer-action="inspect"]').addEventListener('click', () => openScheduleModal(item));
+  const drawerChat = content.querySelector('[data-drawer-action="chat"]');
+  drawerChat.addEventListener('click', () => openListingChat(item.id, drawerChat));
+  if (!item.isSample && !isMyListing(item)) {
+    chatEnabledFor(item.id).then(enabled => { if (enabled && drawerChat.isConnected) drawerChat.hidden = false; });
+  }
 
   drawer.style.display = 'block';
 }

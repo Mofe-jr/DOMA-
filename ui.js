@@ -264,9 +264,350 @@ function initialsFor(user) {
   return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
 }
 
+/* ==========================================================================
+   Listing pages & in-app chat (shared by cards, the listing page and messages)
+   ========================================================================== */
+function listingUrl(listingId) {
+  return `listing.html?id=${encodeURIComponent(listingId)}`;
+}
+
+// Whether a listing's agent takes chats on DOMA. Cards ask one by one; the
+// questions asked in the same moment go to Supabase as one request.
+const chatAvailability = new Map();
+let chatCheckBatch = null;
+
+function chatEnabledFor(listingId) {
+  if (!listingId || !window.DOMA_CLOUD) return Promise.resolve(false);
+  if (chatAvailability.has(listingId)) return chatAvailability.get(listingId);
+  if (!chatCheckBatch) {
+    chatCheckBatch = new Map();
+    setTimeout(async () => {
+      const batch = chatCheckBatch;
+      chatCheckBatch = null;
+      let enabled = new Set();
+      try {
+        enabled = await window.DOMA_CLOUD.chatEnabledListings([...batch.keys()]);
+      } catch (e) {
+        // Chat not set up yet (supabase_chat.sql not run): no Chat buttons.
+      }
+      batch.forEach((resolve, id) => resolve(enabled.has(id)));
+    }, 0);
+  }
+  const answer = new Promise(resolve => chatCheckBatch.set(listingId, resolve));
+  chatAvailability.set(listingId, answer);
+  return answer;
+}
+
+/** Opens the chat about a listing, asking the visitor to sign in first if needed. */
+async function openListingChat(listingId, button) {
+  const user = window.DOMA_CLOUD ? await window.DOMA_CLOUD.getCurrentUser() : null;
+  if (!user) {
+    showToast('Sign in to chat with the agent.', 'info');
+    window.location.href = `auth.html?next=${encodeURIComponent(`${listingUrl(listingId)}&chat=1`)}`;
+    return;
+  }
+  if (button) button.disabled = true;
+  try {
+    const threadId = await window.DOMA_CLOUD.startChat(listingId);
+    window.location.href = `messages.html?thread=${encodeURIComponent(threadId)}`;
+  } catch (err) {
+    showToast(err.message, 'error');
+    if (button) button.disabled = false;
+  }
+}
+
+// Header: a Messages button with the number of unread conversations.
+function setChatBadge(count) {
+  document.querySelectorAll('.chat-count').forEach(badge => {
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.hidden = !count;
+  });
+}
+
+async function refreshChatBadge() {
+  try {
+    setChatBadge(await window.DOMA_CLOUD.getChatUnreadCount());
+  } catch (e) {
+    // Chat not set up yet, or offline: leave the badge alone.
+  }
+}
+
+function renderMessagesEntry(user) {
+  const actions = document.querySelector('.nav-actions');
+  const navLinks = document.querySelector('.nav-links');
+  if (!user) {
+    document.querySelectorAll('#nav-messages-btn, #nav-messages-item').forEach(el => el.remove());
+    return;
+  }
+  const onMessagesPage = (window.location.pathname.split('/').pop() || '') === 'messages.html';
+  if (actions && !document.querySelector('#nav-messages-btn')) {
+    const button = document.createElement('a');
+    button.id = 'nav-messages-btn';
+    button.href = 'messages.html';
+    button.className = `btn-wishlist btn-messages${onMessagesPage ? ' active' : ''}`;
+    button.setAttribute('aria-label', 'Messages');
+    button.title = 'Messages';
+    button.innerHTML = `${icon('message')}<span class="chat-count" hidden>0</span>`;
+    actions.insertBefore(button, actions.querySelector('.btn-wishlist') || actions.firstChild);
+  }
+  if (navLinks && !document.querySelector('#nav-messages-item')) {
+    const item = document.createElement('li');
+    item.id = 'nav-messages-item';
+    item.className = 'nav-mobile-only';
+    item.innerHTML = `<a href="messages.html" class="nav-link${onMessagesPage ? ' active' : ''}">Messages <span class="chat-count" hidden>0</span></a>`;
+    navLinks.insertBefore(item, document.querySelector('#nav-dash-item'));
+  }
+}
+
+let stopChatBadgeUpdates = null;
+function startChatBadgeUpdates(user) {
+  if (stopChatBadgeUpdates || !window.DOMA_CLOUD) return;
+  let timer = null;
+  const refreshSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(refreshChatBadge, 400);
+  };
+  stopChatBadgeUpdates = window.DOMA_CLOUD.subscribeToChat({
+    onMessage: message => {
+      if (!message || message.sender_id === user.id) return;
+      refreshSoon();
+      announceIncomingMessage(message);
+    },
+    onThread: refreshSoon
+  }, 'doma-chat-badge');
+}
+
+/* ==========================================================================
+   Installable app (manifest.webmanifest + sw.js) and chat alerts (Web Push)
+   ========================================================================== */
+const currentPageName = () => window.location.pathname.split('/').pop() || 'index.html';
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandaloneApp = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered:', err));
+  });
+}
+
+// --- "Install the DOMA app" ---------------------------------------------------
+let deferredInstallPrompt = null;
+const INSTALL_DISMISSED_KEY = 'doma_install_dismissed_at';
+
+function installDismissedRecently() {
+  try {
+    return Date.now() - Number(localStorage.getItem(INSTALL_DISMISSED_KEY) || 0) < 14 * 86400000;
+  } catch (e) {
+    return false;
+  }
+}
+
+function openInstallHelp() {
+  document.querySelector('#install-help-modal')?.remove();
+  const ios = isIos();
+  const modal = document.createElement('div');
+  modal.className = 'modal-backdrop open';
+  modal.id = 'install-help-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'install-help-title');
+  modal.innerHTML = `
+    <div class="modal-content install-help">
+      <button type="button" class="modal-close-btn" data-install-close aria-label="Close">&times;</button>
+      <div class="install-help-icon"><img src="assets/icons/icon-192.png" alt="" width="56" height="56"></div>
+      <h3 id="install-help-title" class="modal-title">Install the DOMA app</h3>
+      ${ios ? `
+        <ol class="install-steps">
+          <li>Open this page in <strong>Safari</strong>.</li>
+          <li>Tap the <strong>Share</strong> button <span aria-hidden="true">(the square with an arrow)</span>.</li>
+          <li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+        </ol>
+        <p class="muted-text">Open DOMA from your home screen to get message alerts.</p>
+      ` : `
+        <ol class="install-steps">
+          <li>Open your browser's menu (<strong>⋮</strong> or <strong>…</strong>).</li>
+          <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+        </ol>
+        <p class="muted-text">Works in Chrome, Edge and Samsung Internet on phones and computers.</p>
+      `}
+      <div class="modal-actions"><button type="button" class="btn-primary" data-install-close>Got it</button></div>
+    </div>`;
+  document.body.appendChild(modal);
+  const close = () => modal.remove();
+  modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-install-close]')) close(); });
+  document.addEventListener('keydown', function onKey(e) {
+    if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); }
+  });
+}
+
+async function installApp() {
+  if (deferredInstallPrompt) {
+    const prompt = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    prompt.prompt();
+    const choice = await prompt.userChoice.catch(() => null);
+    if (choice && choice.outcome === 'accepted') hideInstallOffers();
+    return;
+  }
+  openInstallHelp();
+}
+
+function hideInstallOffers() {
+  document.querySelector('#install-banner')?.remove();
+  document.querySelectorAll('.footer-install-btn').forEach(btn => { btn.hidden = true; });
+}
+
+function showInstallOffers() {
+  if (isStandaloneApp()) return;
+  // A lasting button in the footer
+  document.querySelectorAll('.site-footer').forEach(footer => {
+    if (footer.querySelector('.footer-install-btn')) {
+      footer.querySelector('.footer-install-btn').hidden = false;
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'footer-install-btn';
+    btn.innerHTML = `${icon('upload')}<span>Install the DOMA app</span>`;
+    btn.addEventListener('click', installApp);
+    (footer.querySelector('.footer-brand') || footer.querySelector('.footer-bottom') || footer).appendChild(btn);
+  });
+  // And a banner, unless it was dismissed lately
+  if (installDismissedRecently() || document.querySelector('#install-banner')) return;
+  const banner = document.createElement('aside');
+  banner.id = 'install-banner';
+  banner.className = 'install-banner';
+  banner.setAttribute('aria-label', 'Install the DOMA app');
+  banner.innerHTML = `
+    <img src="assets/icons/icon-192.png" alt="" width="44" height="44">
+    <div class="install-banner-text">
+      <strong>Get the DOMA app</strong>
+      <span>Opens from your home screen, works on slow data, and alerts you when agents reply.</span>
+    </div>
+    <button type="button" class="btn-primary btn-sm" data-install>Install</button>
+    <button type="button" class="install-banner-close" data-install-dismiss aria-label="Not now">&times;</button>`;
+  banner.querySelector('[data-install]').addEventListener('click', installApp);
+  banner.querySelector('[data-install-dismiss]').addEventListener('click', () => {
+    try { localStorage.setItem(INSTALL_DISMISSED_KEY, String(Date.now())); } catch (e) {}
+    banner.remove();
+  });
+  document.body.appendChild(banner);
+}
+
+function initInstallOffer() {
+  if (isStandaloneApp()) return;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    showInstallOffers();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    hideInstallOffers();
+    showToast('DOMA is installed. Open it from your home screen.');
+  });
+  // Safari never offers installation itself: explain how, after a moment.
+  if (isIos()) setTimeout(showInstallOffers, 2500);
+}
+
+// --- Chat alerts (Web Push through the chat-push Edge Function) --------------
+let chatPushActive = false; // this browser receives pushes, so no extra local alerts
+
+function urlBase64ToUint8Array(base64) {
+  const padded = (base64 + '='.repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(padded);
+  return Uint8Array.from(raw, ch => ch.charCodeAt(0));
+}
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+    && !!(window.DOMA_CLOUD && window.DOMA_CLOUD.config && window.DOMA_CLOUD.config.vapidPublicKey);
+}
+
+async function currentPushSubscription() {
+  const registration = await withTimeout(navigator.serviceWorker.ready, 8000);
+  return registration.pushManager.getSubscription();
+}
+
+/** 'on' | 'off' | 'blocked' | 'install-first' (iPhone in Safari) | 'unsupported' */
+async function chatAlertsState() {
+  if (!pushSupported()) return isIos() && !isStandaloneApp() ? 'install-first' : 'unsupported';
+  if (Notification.permission === 'denied') return 'blocked';
+  if (Notification.permission !== 'granted') return 'off';
+  const subscription = await currentPushSubscription().catch(() => null);
+  return subscription ? 'on' : 'off';
+}
+
+async function turnOnChatAlerts() {
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    throw new Error(permission === 'denied'
+      ? 'Alerts are blocked. Allow notifications for this site in your browser settings.'
+      : 'Alerts were not turned on.');
+  }
+  const registration = await withTimeout(navigator.serviceWorker.ready, 8000);
+  const subscription = (await registration.pushManager.getSubscription())
+    || await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(window.DOMA_CLOUD.config.vapidPublicKey)
+    });
+  await window.DOMA_CLOUD.savePushSubscription(subscription.toJSON());
+  chatPushActive = true;
+}
+
+async function turnOffChatAlerts() {
+  const subscription = await currentPushSubscription().catch(() => null);
+  if (subscription) {
+    await window.DOMA_CLOUD.deletePushSubscription(subscription.endpoint).catch(() => {});
+    await subscription.unsubscribe().catch(() => {});
+  }
+  chatPushActive = false;
+}
+
+// A browser that already has alerts on is linked to whoever is signed in now.
+async function syncPushSubscription() {
+  if (!pushSupported() || Notification.permission !== 'granted') return;
+  const subscription = await currentPushSubscription().catch(() => null);
+  if (!subscription) return;
+  chatPushActive = true;
+  window.DOMA_CLOUD.savePushSubscription(subscription.toJSON()).catch(() => {});
+}
+
+// A new message while DOMA is open: a toast if you are looking at the site,
+// or a system notification if it is in the background and pushes are not on.
+function announceIncomingMessage(message) {
+  const onMessages = currentPageName() === 'messages.html';
+  const preview = String(message.body || '').replace(/\s+/g, ' ').slice(0, 80);
+  if (document.visibilityState === 'visible') {
+    if (!onMessages) showToast(`New message: "${preview}"`, 'info');
+    return;
+  }
+  if (chatPushActive || !('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+  withTimeout(navigator.serviceWorker.ready, 4000).then(registration => registration.showNotification('New message on DOMA', {
+    body: preview,
+    icon: 'assets/icons/icon-192.png',
+    badge: 'assets/icons/badge-96.png',
+    tag: `chat-${message.thread_id}`,
+    data: { url: `messages.html?thread=${message.thread_id}` }
+  })).catch(() => {});
+}
+
 /** Reflects the signed-in user in the header. Resolves to the profile (or null). */
 async function renderHeaderAuthState() {
   const user = window.DOMA_CLOUD ? await window.DOMA_CLOUD.getCurrentUser() : null;
+
+  renderMessagesEntry(user);
+  if (user) {
+    refreshChatBadge();
+    startChatBadgeUpdates(user);
+    syncPushSubscription();
+  }
 
   const accountBtn = document.querySelector('#nav-account-btn');
   const dashItem = document.querySelector('#nav-dash-item');
@@ -303,4 +644,6 @@ async function renderHeaderAuthState() {
 getToastContainer();
 initSiteHeader();
 populateLocationSelects();
+registerServiceWorker();
+initInstallOffer();
 document.addEventListener('DOMContentLoaded', renderHeaderAuthState);

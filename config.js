@@ -12,7 +12,10 @@ const DOMA_CONFIG = Object.freeze({
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indvb2RzZHd2ZWljeW5sbG14Ym5uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMzk5MDYsImV4cCI6MjA5MDcxNTkwNn0.PEfmjh_OXd82l0a6R3uP8Wx-loZISLHQ0SWbuZZvfMg',
   // Use a *signed* or tightly restricted upload preset in production.
   cloudinaryCloudName: '',
-  cloudinaryUploadPreset: ''
+  cloudinaryUploadPreset: '',
+  // Web Push (chat alerts). Public by design; its private half is the
+  // VAPID_PRIVATE_KEY secret of the chat-push Edge Function.
+  vapidPublicKey: 'BDCnIPQP5T8QJiTEoatVtscTZjsgF3_kOD6IkXlXk1gewjdPKIwC9kt_F86pkx2ve-6TCNZRZ1g-Ik4FZcdst_I'
 });
 
 function mapProfile(p) {
@@ -366,6 +369,135 @@ class DomaCloudService {
     if (error) throw friendlyError(error, 'Could not delete the listing.');
     if (!data || data.length === 0) throw new Error('Listing not found, or you are not allowed to delete it.');
     return true;
+  }
+
+  /** One listing by id: active ones for everyone, inactive ones for their agent and admins. */
+  async getListing(listingId) {
+    if (!this.supabaseClient || !listingId) return null;
+    const { data, error } = await this.supabaseClient.from('listings').select('*').eq('id', listingId).maybeSingle();
+    if (error) {
+      console.warn('getListing error:', error);
+      return null;
+    }
+    return data ? mapListing(data) : null;
+  }
+
+  // ==========================================
+  // IN-APP CHAT (supabase_chat.sql)
+  // ==========================================
+  /** Ids (a Set) of the given listings whose agent takes chats on DOMA. */
+  async chatEnabledListings(listingIds) {
+    const ids = [...new Set((listingIds || []).filter(Boolean))].slice(0, 200);
+    if (!this.supabaseClient || !ids.length) return new Set();
+    const { data, error } = await this.supabaseClient.rpc('chat_enabled_listings', { p_listing_ids: ids });
+    if (error) throw error;
+    return new Set((data || []).map(row => (typeof row === 'string' ? row : row.chat_enabled_listings)));
+  }
+
+  /** Opens (or reopens) the signed-in user's conversation about a listing; returns its id. */
+  async startChat(listingId) {
+    const client = this.requireClient();
+    const { data, error } = await client.rpc('start_chat', { p_listing_id: listingId });
+    if (error) throw friendlyError(error, 'Could not start the chat.');
+    return data;
+  }
+
+  async getChatThreads() {
+    const client = this.requireClient();
+    const { data, error } = await client
+      .from('chat_threads')
+      .select('*')
+      .order('last_message_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) throw friendlyError(error, 'Could not load your messages.');
+    return data || [];
+  }
+
+  async getChatThread(threadId) {
+    const client = this.requireClient();
+    const { data, error } = await client.from('chat_threads').select('*').eq('id', threadId).maybeSingle();
+    if (error) throw friendlyError(error, 'Could not open this conversation.');
+    return data;
+  }
+
+  /** The latest messages of a conversation, oldest first. */
+  async getChatMessages(threadId, limit = 300) {
+    const client = this.requireClient();
+    const { data, error } = await client
+      .from('chat_messages')
+      .select('id,thread_id,sender_id,body,created_at')
+      .eq('thread_id', threadId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw friendlyError(error, 'Could not load this conversation.');
+    return (data || []).reverse();
+  }
+
+  async sendChatMessage(threadId, body) {
+    const client = this.requireClient();
+    const { data, error } = await client
+      .from('chat_messages')
+      .insert({ thread_id: threadId, body })
+      .select('id,thread_id,sender_id,body,created_at')
+      .single();
+    if (error) throw friendlyError(error, 'Your message was not sent. Please try again.');
+    return data;
+  }
+
+  async markChatRead(threadId) {
+    if (!this.supabaseClient || !threadId) return;
+    await this.supabaseClient.rpc('mark_chat_read', { p_thread_id: threadId });
+  }
+
+  async getChatUnreadCount() {
+    if (!this.supabaseClient) return 0;
+    const { data, error } = await this.supabaseClient.rpc('chat_unread_count');
+    if (error) throw error;
+    return Number(data) || 0;
+  }
+
+  /**
+   * Calls onMessage(message) for every new message in the signed-in user's
+   * conversations, live (Row Level Security limits it to their own), and
+   * onThread(thread) when one of their conversations changes. Returns a
+   * function that stops listening.
+   */
+  subscribeToChat({ onMessage, onThread } = {}, name = 'doma-chat') {
+    if (!this.supabaseClient) return () => {};
+    const channel = this.supabaseClient.channel(`${name}-${Math.random().toString(36).slice(2, 8)}`);
+    if (onMessage) {
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, payload => onMessage(payload.new));
+    }
+    if (onThread) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'chat_threads' }, payload => onThread(payload.new));
+    }
+    channel.subscribe();
+    return () => this.supabaseClient.removeChannel(channel);
+  }
+
+  /** Remembers this browser (a PushSubscription's JSON) for the signed-in user's chat alerts. */
+  async savePushSubscription(subscription) {
+    const client = this.requireClient();
+    const keys = (subscription && subscription.keys) || {};
+    const { error } = await client.rpc('save_push_subscription', {
+      p_endpoint: subscription.endpoint,
+      p_p256dh: keys.p256dh,
+      p_auth: keys.auth,
+      p_user_agent: navigator.userAgent.slice(0, 300)
+    });
+    if (error) throw friendlyError(error, 'Could not turn on alerts.');
+  }
+
+  async deletePushSubscription(endpoint) {
+    if (!this.supabaseClient || !endpoint) return;
+    await this.supabaseClient.rpc('delete_push_subscription', { p_endpoint: endpoint });
+  }
+
+  /** Asks the chat-push Edge Function to alert the other person about a message just sent. */
+  async notifyChatMessage(messageId) {
+    if (!this.supabaseClient || !messageId) return;
+    await this.supabaseClient.functions.invoke('chat-push', { body: { message_id: messageId } });
   }
 
   // ==========================================

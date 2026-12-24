@@ -12,6 +12,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DOMA">
   <style>
     /* WhatsApp tab */
     .wa-groups-head { margin-top: 40px; }
@@ -587,13 +593,13 @@
     async function loadSqlSchema() {
       const displayBox = document.getElementById('sql-display-box');
       try {
-        const [main, bot] = await Promise.all(['supabase_schema.sql', 'supabase_whatsapp_bot.sql'].map(file =>
+        const parts = await Promise.all(['supabase_schema.sql', 'supabase_whatsapp_bot.sql', 'supabase_chat.sql'].map(file =>
           fetch(file).then(resp => (resp.ok ? resp.text() : '')).catch(() => '')));
-        displayBox.textContent = main
-          ? (bot ? `${main}\n\n${bot}` : main)
-          : '-- See supabase_schema.sql and supabase_whatsapp_bot.sql in the project.';
+        displayBox.textContent = parts[0]
+          ? parts.filter(Boolean).join('\n\n')
+          : '-- See supabase_schema.sql, supabase_whatsapp_bot.sql and supabase_chat.sql in the project.';
       } catch (e) {
-        displayBox.textContent = '-- See supabase_schema.sql and supabase_whatsapp_bot.sql in the project.';
+        displayBox.textContent = '-- See supabase_schema.sql, supabase_whatsapp_bot.sql and supabase_chat.sql in the project.';
       }
     }
 
