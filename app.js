@@ -819,6 +819,26 @@ function renderListingsGrid(filter = 'all', searchQuery = '', stateFilter = 'all
   }
 }
 
+// "Ugbowo Road, Ugbowo, Edo" — the street, then the area and state. A listing
+// whose address is just its area (WhatsApp posts often name no street) does
+// not repeat it.
+function listingPlaceText(item) {
+  const address = String(item.address || '').trim();
+  const area = String(item.area || '').trim();
+  const showAddress = address && address.toLowerCase() !== area.toLowerCase();
+  return `${showAddress ? `${address}, ` : ''}${area}, ${item.state || ''}`;
+}
+
+// How far it is: "5 mins walk to UNIBEN main gate · UNIBEN (Benin City)" when a
+// campus is known, or just "5 mins walk to back gate" when the post only says
+// how far it is from a gate or landmark.
+function listingDistanceText(item) {
+  const campus = item.campus && item.campus !== 'none' ? item.campus : '';
+  const distance = String(item.campusDist || '').trim();
+  if (campus) return { icon: 'cap', text: `${distance || 'Near campus'} · ${campus}` };
+  return distance ? { icon: 'clock', text: distance } : null;
+}
+
 // A still the WhatsApp bot took from a video (a Cloudinary frame or a saved
 // WhatsApp preview) is that video's cover, not a photo of its own.
 function isVideoCoverFrame(url) {
@@ -868,14 +888,12 @@ function createPropertyCardElement(item) {
   const isBudget = (item.price || 0) <= 300000;
   const mediaCount = slides.length;
 
-  let campusHtml = '';
-  if (item.campus && item.campus !== 'none') {
-    campusHtml = `
+  const distance = listingDistanceText(item);
+  const campusHtml = distance ? `
       <div class="card-campus-pill">
-        ${icon('cap')}<span>${escapeHtml(item.campusDist || 'Near campus')} · ${escapeHtml(item.campus)}</span>
+        ${icon(distance.icon)}<span>${escapeHtml(distance.text)}</span>
       </div>
-    `;
-  }
+    ` : '';
 
   const cleanPhone = (item.agentPhone || '').replace(/[^0-9]/g, '');
   const waLink = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello, I saw your listing on DOMA: "${item.title}" (${item.priceFormatted}) in ${item.area}, ${item.state}. Is it available?`)}`;
@@ -910,7 +928,7 @@ function createPropertyCardElement(item) {
       <h3 class="card-title">${escapeHtml(item.title)}</h3>
       <div class="card-location">
         ${icon('pin')}
-        <span>${item.address ? `${escapeHtml(item.address)}, ` : ''}${escapeHtml(item.area)}, ${escapeHtml(item.state)}</span>
+        <span>${escapeHtml(listingPlaceText(item))}</span>
       </div>
       ${campusHtml}
       ${item.spec1 || item.spec2 ? `
@@ -1746,10 +1764,8 @@ function openGmapPropertyDrawer(item) {
     distHtml = `<div class="gmap-drawer-dist-pill">${icon('navigation')}${distText}</div>`;
   }
 
-  let campusHtml = '';
-  if (item.campus && item.campus !== 'none') {
-    campusHtml = `<div class="gmap-drawer-campus-pill">${icon('cap')}${escapeHtml(item.campusDist || item.campus)}</div>`;
-  }
+  const distance = listingDistanceText(item);
+  const campusHtml = distance ? `<div class="gmap-drawer-campus-pill">${icon(distance.icon)}${escapeHtml(distance.text)}</div>` : '';
 
   content.innerHTML = `
     <div class="gmap-drawer-media">
@@ -1767,7 +1783,7 @@ function openGmapPropertyDrawer(item) {
       ${campusHtml}
     </div>
     <div class="gmap-drawer-address">
-      ${icon('pin')}<span>${escapeHtml(item.address ? item.address + ', ' : '')}${escapeHtml(item.area)}, ${escapeHtml(item.state)}</span>
+      ${icon('pin')}<span>${escapeHtml(listingPlaceText(item))}</span>
     </div>
     <div class="gmap-drawer-actions">
       <button type="button" class="gmap-drawer-btn primary" data-drawer-action="directions">
