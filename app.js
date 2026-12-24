@@ -819,31 +819,54 @@ function renderListingsGrid(filter = 'all', searchQuery = '', stateFilter = 'all
   }
 }
 
+// A still the WhatsApp bot took from a video (a Cloudinary frame or a saved
+// WhatsApp preview) is that video's cover, not a photo of its own.
+function isVideoCoverFrame(url) {
+  return (/\/video\/upload\//.test(url) && !/\.(mp4|mov|webm|m4v)(\?|$)/i.test(url)) || /_poster\.jpg(\?|$)/i.test(url);
+}
+
+// What a card can show, videos first so a video tour is the first thing seen.
+// Each video gets a cover: its own frame if there is one, else the first photo.
+function cardSlides(item) {
+  const media = (Array.isArray(item.media) ? item.media : [])
+    .map(m => {
+      const type = m && m.type === 'video' ? 'video' : 'image';
+      return { type, url: safeMediaUrl(m ? (type === 'video' ? m.url : cardImage(m.url)) : '') };
+    })
+    .filter(m => m.url);
+  const images = media.filter(m => m.type === 'image');
+  const frames = images.filter(m => isVideoCoverFrame(m.url));
+  const photos = images.filter(m => !isVideoCoverFrame(m.url));
+  const cover = (frames[0] || photos[0] || {}).url || '';
+  const videos = media.filter(m => m.type === 'video').map(v => ({ ...v, poster: cover }));
+  // Without a video, a cover frame is all there is to show, so it stays.
+  return videos.length ? [...videos, ...photos] : (photos.length ? photos : frames);
+}
+
+function cardSlideHtml(slide, title) {
+  if (slide.type === 'video') {
+    // With a cover, nothing downloads until play is pressed.
+    return `
+      <video controls playsinline preload="${slide.poster ? 'none' : 'metadata'}"${slide.poster ? ` poster="${escapeHtml(slide.poster)}"` : ''}>
+        <source src="${escapeHtml(slide.url)}">
+        Your browser does not support video playback.
+      </video>`;
+  }
+  return `<img src="${escapeHtml(slide.url)}" alt="${escapeHtml(title)}" class="card-img" loading="lazy" decoding="async">`;
+}
+
 function createPropertyCardElement(item) {
   const article = document.createElement('article');
   article.className = 'property-card';
   article.dataset.category = item.type;
 
-  let mediaHtml = '';
-  const main = item.media && item.media[0];
-  const mainUrl = main ? safeMediaUrl(main.type === 'video' ? main.url : cardImage(main.url)) : '';
-  if (mainUrl) {
-    if (main.type === 'video') {
-      mediaHtml = `
-        <video controls playsinline preload="metadata">
-          <source src="${escapeHtml(mainUrl)}">
-          Your browser does not support video playback.
-        </video>
-      `;
-    } else {
-      mediaHtml = `<img src="${escapeHtml(mainUrl)}" alt="${escapeHtml(item.title)}" class="card-img" loading="lazy" decoding="async">`;
-    }
-  } else {
-    mediaHtml = `<div class="card-media-placeholder">${icon('image')}</div>`;
-  }
+  const slides = cardSlides(item);
+  const mediaHtml = slides.length
+    ? `<div class="card-media-stage">${cardSlideHtml(slides[0], item.title)}</div>`
+    : `<div class="card-media-placeholder">${icon('image')}</div>`;
 
   const isBudget = (item.price || 0) <= 300000;
-  const mediaCount = item.media ? item.media.length : 0;
+  const mediaCount = slides.length;
 
   let campusHtml = '';
   if (item.campus && item.campus !== 'none') {
@@ -861,8 +884,12 @@ function createPropertyCardElement(item) {
   const agentInitial = item.agentName ? escapeHtml(item.agentName.trim()[0].toUpperCase()) : 'A';
 
   article.innerHTML = `
-    <div class="card-media-wrapper">
+    <div class="card-media-wrapper${slides[0] && slides[0].type === 'video' ? ' is-video' : ''}">
       ${mediaHtml}
+      ${mediaCount > 1 ? `
+        <button type="button" class="card-media-nav prev" aria-label="Previous photo or video">${icon('chevron-right')}</button>
+        <button type="button" class="card-media-nav next" aria-label="Next photo or video">${icon('chevron-right')}</button>
+      ` : ''}
       <div class="card-badges-row">
         ${typeBadgeHtml(item.type)}
         ${isBudget ? `<span class="card-badge budget">${icon('tag')}Under ₦300k</span>` : ''}
@@ -871,7 +898,7 @@ function createPropertyCardElement(item) {
       <button type="button" class="btn-favorite${isSaved ? ' saved' : ''}" aria-pressed="${isSaved}" aria-label="${isSaved ? 'Remove from saved' : 'Save listing'}">
         ${icon('heart')}
       </button>
-      ${mediaCount > 1 ? `<span class="card-media-count">${icon('camera')}${mediaCount}</span>` : ''}
+      ${mediaCount > 1 ? `<span class="card-media-count" aria-live="polite">${icon('camera')}<span class="card-media-position">1</span>/${mediaCount}</span>` : ''}
     </div>
     <div class="card-content">
       <div class="card-price-row">
@@ -919,6 +946,22 @@ function createPropertyCardElement(item) {
       ` : ''}
     </div>
   `;
+
+  // Previous / next through the listing's photos and videos
+  if (mediaCount > 1) {
+    let current = 0;
+    const wrapper = article.querySelector('.card-media-wrapper');
+    const stage = article.querySelector('.card-media-stage');
+    const position = article.querySelector('.card-media-position');
+    const show = (index) => {
+      current = (index + mediaCount) % mediaCount;
+      stage.innerHTML = cardSlideHtml(slides[current], item.title); // also stops a playing video
+      wrapper.classList.toggle('is-video', slides[current].type === 'video');
+      position.textContent = String(current + 1);
+    };
+    article.querySelector('.card-media-nav.prev').addEventListener('click', (e) => { e.stopPropagation(); show(current - 1); });
+    article.querySelector('.card-media-nav.next').addEventListener('click', (e) => { e.stopPropagation(); show(current + 1); });
+  }
 
   // Clicking a card focuses it on the map, or opens the map page where there is none
   article.addEventListener('click', (e) => {

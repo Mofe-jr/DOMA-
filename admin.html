@@ -658,6 +658,8 @@
         const media = Array.isArray(item.media) ? item.media : [];
         const image = media.find(m => m && m.type !== 'video');
         const imgUrl = safeMediaUrl(image ? image.url : '', 'assets/images/hero_budget_selfcon-sm.webp');
+        const video = media.find(m => m && m.type === 'video');
+        const videoUrl = video ? safeMediaUrl(video.url) : '';
         const phone = String(item.agent_phone || item.sender_phone || '').replace(/[^0-9]/g, '');
         const waLink = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hello, this is DOMA about your listing "${item.title}".`)}` : '';
         const state = item.listing_state;
@@ -681,6 +683,7 @@
               <div class="listing-tile-actions">
                 ${state !== 'live' && state !== 'rented' && state !== 'removed' ? `<button type="button" class="btn-admin-action btn-admin-approve" data-wa-action="activate" data-id="${id}">Put live</button>` : ''}
                 ${state === 'live' || state === 'pending' ? `<button type="button" class="btn-admin-action btn-admin-neutral" data-wa-action="pause" data-id="${id}">${state === 'pending' ? 'Keep hidden' : 'Pause'}</button>` : ''}
+                ${videoUrl ? `<a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer" class="btn-admin-action btn-admin-neutral">Watch video</a>` : ''}
                 ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn-admin-action btn-admin-whatsapp">WhatsApp</a>` : ''}
                 ${state !== 'removed' ? `<button type="button" class="btn-admin-action btn-admin-reject" data-wa-action="remove" data-id="${id}">Remove</button>` : ''}
               </div>
