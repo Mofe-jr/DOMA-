@@ -318,3 +318,8 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION public.delete_push_subscription(TEXT) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.delete_push_subscription(TEXT) TO authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 8. Make the site's API see the new functions and tables straight away.
+-- ----------------------------------------------------------------------------
+NOTIFY pgrst, 'reload schema';

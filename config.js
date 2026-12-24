@@ -92,6 +92,11 @@ function friendlyError(error, fallback) {
   if (/Invalid login credentials/i.test(msg)) return new Error('Incorrect email or password.');
   if (/Email not confirmed/i.test(msg)) return new Error('Please confirm your email first. Check your inbox for the link.');
   if (/User already registered/i.test(msg)) return new Error('An account with this email already exists. Please sign in instead.');
+  // A database function or table the site expects has not been installed yet.
+  if (/schema cache|Could not find the (function|table)/i.test(msg)) {
+    const file = /push_subscription/i.test(msg) || /chat/i.test(msg) ? 'supabase_chat.sql' : 'the latest SQL files';
+    return new Error(`This feature is not set up yet. An administrator needs to run ${file} in the Supabase SQL Editor.`);
+  }
   return new Error(msg || fallback);
 }
 
