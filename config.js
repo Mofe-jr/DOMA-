@@ -37,6 +37,23 @@ function rentPaymentBreakdown(rent) {
   return { base, fee, total: base + fee };
 }
 
+/**
+ * Every listed home shows the price renters pay through DOMA: the agent's
+ * rent plus DOMA's 3%. `rent` keeps the agent's figure (what they receive),
+ * `platformFee` DOMA's share. Safe to apply twice.
+ */
+function withPlatformFee(listing) {
+  if (!listing || listing.rent !== undefined) return listing;
+  const { base, fee, total } = rentPaymentBreakdown(listing.price);
+  return {
+    ...listing,
+    rent: base,
+    platformFee: fee,
+    price: total,
+    priceFormatted: `₦${total.toLocaleString('en-NG')}`
+  };
+}
+
 function mapProfile(p) {
   return {
     id: p.id,
@@ -76,7 +93,7 @@ function mapAgent(a) {
 }
 
 function mapListing(l) {
-  return {
+  return withPlatformFee({
     id: l.id,
     agentId: l.agent_id,
     agentName: l.agent_name,
@@ -99,7 +116,7 @@ function mapListing(l) {
     media: Array.isArray(l.media) ? l.media : [],
     isActive: l.is_active,
     createdAt: l.created_at
-  };
+  });
 }
 
 // Turn Supabase/PostgREST errors into messages people can act on

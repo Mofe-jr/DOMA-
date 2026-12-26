@@ -2,13 +2,14 @@
  * DOMA.ng service worker: makes the site installable, keeps it usable offline,
  * and shows chat notifications.
  *
- * - Pages, scripts and styles: network first (always the newest version when
- *   online), the saved copy when offline.
+ * - Pages, scripts and styles: network first, always checked with the server
+ *   (never a stale browser copy, so a page and its scripts stay the same
+ *   version), the saved copy when offline.
  * - Images and icons: the saved copy at once, refreshed in the background.
  * - Versioned libraries from CDNs: saved once (their URLs never change).
  * - Supabase (listings, chat, sign-in) is never stored: always live.
  */
-const VERSION = 'doma-2026-12-26';
+const VERSION = 'doma-2026-12-26b';
 const CACHE = `doma-${VERSION}`;
 const SHELL = [
   './',
@@ -51,14 +52,21 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// Asks the server every time (a quick "not changed" when nothing changed)
+// instead of trusting the browser's 10-minute copy.
+function fetchFresh(request) {
+  return fetch(request, { cache: 'no-cache' }).catch(() => fetch(request));
+}
+
 async function networkFirst(request, fallbackUrl) {
   const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetchFresh(request);
     if (response.ok) cache.put(request, response.clone());
     return response;
   } catch (error) {
-    const saved = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
+    // ?id=… on pages and ?v=… on scripts: any saved copy of the file will do offline.
+    const saved = await cache.match(request) || await cache.match(request, { ignoreSearch: true });
     if (saved) return saved;
     if (fallbackUrl) {
       const fallback = await cache.match(fallbackUrl);

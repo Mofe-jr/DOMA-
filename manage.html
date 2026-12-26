@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="index.css">
+  <link rel="stylesheet" href="index.css?v=20261226b">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -134,7 +134,8 @@
         <div class="form-row">
           <div class="input-group">
             <label for="edit-price">Rent (₦)</label>
-            <input type="number" id="edit-price" class="input-control" required min="1" step="1000" inputmode="numeric">
+            <input type="number" id="edit-price" class="input-control" required min="1" step="1000" inputmode="numeric" aria-describedby="edit-price-hint">
+            <span class="field-hint" id="edit-price-hint">The agent's rent. Renters see it plus DOMA's 3% fee.</span>
           </div>
           <div class="input-group">
             <label for="edit-period">Billing period</label>
@@ -183,9 +184,9 @@
     </div>
   </footer>
 
-  <script src="ui.js"></script>
+  <script src="ui.js?v=20261226b"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js" integrity="sha256-JOjADcJdpCDudBBotgvNtfYss1mNiDQFis837G7hpyQ=" crossorigin="anonymous"></script>
-  <script src="config.js"></script>
+  <script src="config.js?v=20261226b"></script>
   <script>
     // The link's token is the only credential: the Edge Function checks it on every request.
     const params = new URLSearchParams(window.location.search);

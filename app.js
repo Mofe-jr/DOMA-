@@ -505,7 +505,7 @@ async function loadListings() {
     listingsAreSamples = false;
   } else {
     // Database unreachable: show read-only samples so the map still works
-    currentListings = DEMO_LISTINGS.map(l => ({ ...l, isSample: true }));
+    currentListings = DEMO_LISTINGS.map(l => withPlatformFee({ ...l, isSample: true }));
     listingsAreSamples = true;
   }
 }
@@ -712,7 +712,7 @@ function initListingsPage() {
 }
 
 function loadDemoListings() {
-  currentListings = DEMO_LISTINGS.map(l => ({ ...l, isSample: true }));
+  currentListings = DEMO_LISTINGS.map(l => withPlatformFee({ ...l, isSample: true }));
   listingsAreSamples = true;
   renderListingsGrid(currentCategoryFilter, currentSearchQuery, currentStateFilter, currentCampusFilter, currentBudgetFilter);
   showToast('Showing sample listings for preview. These are not live properties.', 'info');
@@ -2404,7 +2404,7 @@ function renderAgentMyListings() {
           <div class="mini-listing-card">
             <div class="mini-listing-head">
               ${typeBadgeHtml(l.type, true)}
-              <span class="mini-listing-price">${escapeHtml(l.priceFormatted)}</span>
+              <span class="mini-listing-price" title="Renters see your rent plus DOMA's 3% fee">${escapeHtml(l.priceFormatted)}${l.rent !== undefined ? ` <small>· you get ₦${Math.round(l.rent).toLocaleString('en-NG')}</small>` : ''}</span>
             </div>
             <h4>${escapeHtml(l.title)}</h4>
             ${l.campus && l.campus !== 'none' ? `<p class="mini-listing-campus">${icon('cap')}${escapeHtml(l.campus)} ${l.campusDist ? `(${escapeHtml(l.campusDist)})` : ''}</p>` : ''}

@@ -94,7 +94,7 @@
       return;
     }
     const isRent = kind === 'rent';
-    const amounts = isRent ? rentPaymentBreakdown(listing.price) : { base: 0, fee: DOMA_PAYMENTS.inspectionFee, total: DOMA_PAYMENTS.inspectionFee };
+    const amounts = isRent ? rentPaymentBreakdown(listing.rent ?? listing.price) : { base: 0, fee: DOMA_PAYMENTS.inspectionFee, total: DOMA_PAYMENTS.inspectionFee };
     const image = safeMediaUrl(cardImage(((listing.media || []).find(m => m && m.type !== 'video') || {}).url || ''), '');
     const today = new Date().toISOString().slice(0, 10);
     setHeading(isRent ? 'Pay rent through DOMA' : 'Pay to inspect this home',
@@ -442,7 +442,13 @@
   }
 
   async function init() {
-    const user = window.DOMA_CLOUD ? await window.DOMA_CLOUD.getCurrentUser() : null;
+    // An older saved copy of config.js (from before payments) must not crash the page.
+    if (typeof DOMA_PAYMENTS === 'undefined' || typeof rentPaymentBreakdown !== 'function'
+        || !window.DOMA_CLOUD || typeof window.DOMA_CLOUD.createPayment !== 'function') {
+      $('pay-loading').innerHTML = 'DOMA was just updated. <a href="" onclick="location.reload(); return false;">Refresh the page</a> to load payments.';
+      return;
+    }
+    const user = await window.DOMA_CLOUD.getCurrentUser();
     if (!user) {
       const back = `payment.html${window.location.search}`;
       $('pay-gate-btn').href = `auth.html?next=${encodeURIComponent(back)}`;

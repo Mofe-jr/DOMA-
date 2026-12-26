@@ -15,13 +15,13 @@
 
   async function findListing() {
     const all = window.DOMA_CLOUD ? await window.DOMA_CLOUD.getListings() : null;
-    const pool = Array.isArray(all) ? all : DEMO_LISTINGS.map(l => ({ ...l, isSample: true }));
+    const pool = Array.isArray(all) ? all : DEMO_LISTINGS.map(l => withPlatformFee({ ...l, isSample: true }));
     let listing = pool.find(l => l.id === listingId) || null;
     // Not live: still visible to its own agent and to admins.
     if (!listing && Array.isArray(all) && window.DOMA_CLOUD) listing = await window.DOMA_CLOUD.getListing(listingId);
     if (!listing) {
       const demo = DEMO_LISTINGS.find(l => l.id === listingId);
-      if (demo) listing = { ...demo, isSample: true };
+      if (demo) listing = withPlatformFee({ ...demo, isSample: true });
     }
     return { listing, pool };
   }
@@ -87,7 +87,7 @@
     const verified = item.agentId && !item.isSample;
     const agentName = item.agentName || 'Agent';
     const saved = getWishlist().includes(item.id);
-    const rent = rentPaymentBreakdown(item.price);
+    const rent = rentPaymentBreakdown(item.rent ?? item.price);
     const payBase = `payment.html?listing=${encodeURIComponent(item.id)}`;
     const naira = (n) => `₦${Math.round(n).toLocaleString('en-NG')}`;
 
@@ -109,7 +109,7 @@
         ` : `
           <a class="btn-primary listing-action-wide" href="${escapeHtml(payBase)}&type=inspection">${icon('calendar')}Pay ${naira(DOMA_PAYMENTS.inspectionFee)} to inspect</a>
           <a class="btn-secondary listing-action-wide" href="${escapeHtml(payBase)}&type=rent">${icon('lock')}Pay rent through DOMA · ${naira(rent.total)}</a>
-          <p class="listing-pay-note">Rent ${naira(rent.base)} + 3% DOMA fee (${naira(rent.fee)}). DOMA holds your rent and pays the agent only after you have moved in.</p>
+          <p class="listing-pay-note">The price includes DOMA's 3% secure-payment fee (${naira(rent.fee)}). DOMA holds your rent and pays the agent ${naira(rent.base)} only after you have moved in.</p>
         `}
       </div>
 
@@ -174,7 +174,8 @@
   function renderDetails(item) {
     const facts = [
       ['Type', (LISTING_TYPES[item.type] || LISTING_TYPES.house).label],
-      ['Rent', `${item.priceFormatted}${item.period || ''}`],
+      ['Price', `${item.priceFormatted}${item.period || ''}`],
+      ['Includes', item.platformFee ? `DOMA's 3% secure-payment fee (₦${Math.round(item.platformFee).toLocaleString('en-NG')})` : ''],
       ['What is let', item.spec1],
       ['Features', item.spec2],
       ['Area', [item.area, item.state].filter(Boolean).join(', ')],

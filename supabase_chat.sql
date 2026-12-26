@@ -164,6 +164,17 @@ GRANT EXECUTE ON FUNCTION public.chat_enabled_listings(TEXT[]) TO anon, authenti
 
 -- Opens (or reopens) the signed-in user's conversation about a listing and
 -- returns its id. The agent is taken from the listing, never from the caller.
+-- The price renters see for a listing: the agent's rent plus DOMA's 3% fee,
+-- written like the website does (e.g. ₦257,500/year).
+CREATE OR REPLACE FUNCTION public.doma_listed_price(p_rent NUMERIC, p_period TEXT)
+RETURNS TEXT
+LANGUAGE sql IMMUTABLE
+SET search_path = public
+AS $$
+    SELECT '₦' || to_char(round(COALESCE(p_rent, 0)) + round(COALESCE(p_rent, 0) * 0.03), 'FM999,999,999,999,990')
+           || COALESCE(p_period, '');
+$$;
+
 CREATE OR REPLACE FUNCTION public.start_chat(p_listing_id TEXT)
 RETURNS UUID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
@@ -211,7 +222,7 @@ BEGIN
     LIMIT 1;
 
     INSERT INTO public.chat_threads (listing_id, listing_title, listing_image, listing_price, renter_id, agent_user_id, renter_name, agent_name)
-    VALUES (l.id, l.title, v_image, l.price_formatted || COALESCE(l.period, ''), v_uid, v_agent_user,
+    VALUES (l.id, l.title, v_image, public.doma_listed_price(l.price, l.period), v_uid, v_agent_user,
             COALESCE(v_renter_name, 'Renter'), COALESCE(NULLIF(v_agent_name, ''), l.agent_name, 'Agent'))
     ON CONFLICT ON CONSTRAINT chat_threads_one_per_listing DO UPDATE SET listing_title = EXCLUDED.listing_title
     RETURNING id INTO v_thread;
@@ -322,4 +333,11 @@ GRANT EXECUTE ON FUNCTION public.delete_push_subscription(TEXT) TO authenticated
 -- ----------------------------------------------------------------------------
 -- 8. Make the site's API see the new functions and tables straight away.
 -- ----------------------------------------------------------------------------
+-- Conversations started before prices included DOMA's 3% show the new price.
+UPDATE public.chat_threads t
+SET listing_price = public.doma_listed_price(l.price, l.period)
+FROM public.listings l
+WHERE l.id = t.listing_id
+  AND t.listing_price IS DISTINCT FROM public.doma_listed_price(l.price, l.period);
+
 NOTIFY pgrst, 'reload schema';
