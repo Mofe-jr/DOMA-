@@ -8,7 +8,7 @@
  * - Versioned libraries from CDNs: saved once (their URLs never change).
  * - Supabase (listings, chat, sign-in) is never stored: always live.
  */
-const VERSION = 'doma-2026-12-24';
+const VERSION = 'doma-2026-12-26';
 const CACHE = `doma-${VERSION}`;
 const SHELL = [
   './',
@@ -25,6 +25,8 @@ const SHELL = [
   './app.js',
   './listing.js',
   './messages.js',
+  './payment.html',
+  './payment.js',
   './icons.svg',
   './manifest.webmanifest',
   './assets/icons/icon-192.png',

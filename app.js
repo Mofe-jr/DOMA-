@@ -380,9 +380,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (document.querySelector('#agent-reg-form') || document.querySelector('#agent-active-dashboard')) {
     initAgentPortalPage();
   }
-  if (document.querySelector('#payment-page-container')) {
-    initPaymentPage();
-  }
   if (document.querySelector('#valuation-page-container') || document.querySelector('#btn-calculate-valuation')) {
     initValuationPage();
   }
@@ -1932,14 +1929,20 @@ function openGmapPropertyDrawer(item) {
         ${icon('message')}WhatsApp
       </a>
       <button type="button" class="gmap-drawer-btn inspect" data-drawer-action="inspect">
-        ${icon('calendar')}Inspect
+        ${icon('calendar')}Inspect · ₦5k
       </button>
     </div>
   `;
 
   // Handlers are bound to this item directly; listing data never reaches inline JS
   content.querySelector('[data-drawer-action="directions"]').addEventListener('click', () => openDirectionsForListing(item));
-  content.querySelector('[data-drawer-action="inspect"]').addEventListener('click', () => openScheduleModal(item));
+  content.querySelector('[data-drawer-action="inspect"]').addEventListener('click', () => {
+    if (item.isSample) {
+      showToast('This is a sample listing, so it cannot be booked.', 'info');
+      return;
+    }
+    window.location.href = `payment.html?listing=${encodeURIComponent(item.id)}&type=inspection`;
+  });
   const drawerChat = content.querySelector('[data-drawer-action="chat"]');
   drawerChat.addEventListener('click', () => openListingChat(item.id, drawerChat));
   if (!item.isSample && !isMyListing(item)) {
@@ -2688,122 +2691,6 @@ function openUploadModal() {
   if (modal) modal.classList.add('open');
 }
 
-/* ==========================================================================
-   Naira Payment Page Logic
-   ========================================================================== */
-function initPaymentPage() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const serviceParam = urlParams.get('service');
-  
-  let currentAmount = 5000;
-  let currentTitle = 'Agent Verification & Verified Badge';
-
-  if (serviceParam === 'featured') {
-    currentAmount = 10000;
-    currentTitle = 'Featured Listing Homepage Boost';
-  } else if (serviceParam === 'inspection') {
-    currentAmount = 5000;
-    currentTitle = 'Tenant Inspection Holding Deposit';
-  }
-
-  const serviceCards = document.querySelectorAll('.service-package-card');
-  function selectServiceCard(card) {
-    serviceCards.forEach(c => {
-      c.classList.toggle('selected', c === card);
-      c.setAttribute('aria-checked', String(c === card));
-    });
-    currentAmount = parseInt(card.dataset.amount, 10);
-    currentTitle = card.dataset.title;
-    updatePaymentDisplays(currentAmount, currentTitle);
-  }
-
-  serviceCards.forEach(card => {
-    card.addEventListener('click', () => selectServiceCard(card));
-  });
-
-  const presetCard = (serviceParam && document.querySelector(`.service-package-card[data-service="${CSS.escape(serviceParam)}"]`))
-    || document.querySelector('.service-package-card.selected');
-  if (presetCard) {
-    selectServiceCard(presetCard);
-  } else {
-    updatePaymentDisplays(currentAmount, currentTitle);
-  }
-
-  const tabs = document.querySelectorAll('.pay-channel-tab');
-  const cardView = document.querySelector('#pay-card-form');
-  const transferView = document.querySelector('#pay-transfer-view');
-  const ussdView = document.querySelector('#pay-ussd-view');
-
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const ch = tab.dataset.channel;
-      if (cardView) cardView.style.display = ch === 'card' ? 'block' : 'none';
-      if (transferView) transferView.style.display = ch === 'transfer' ? 'block' : 'none';
-      if (ussdView) ussdView.style.display = ch === 'ussd' ? 'block' : 'none';
-    });
-  });
-
-  if (cardView) {
-    cardView.addEventListener('submit', (e) => {
-      e.preventDefault();
-      processPaymentSuccess('Debit Card (Verve/Mastercard)', currentAmount, currentTitle);
-    });
-  }
-
-  const transferBtn = document.querySelector('#btn-confirm-transfer');
-  if (transferBtn) {
-    transferBtn.addEventListener('click', () => {
-      processPaymentSuccess('Providus Bank Transfer', currentAmount, currentTitle);
-    });
-  }
-
-  const ussdBtn = document.querySelector('#btn-confirm-ussd');
-  if (ussdBtn) {
-    ussdBtn.addEventListener('click', () => {
-      processPaymentSuccess('USSD Mobile Code', currentAmount, currentTitle);
-    });
-  }
-
-  const copyBtn = document.querySelector('#btn-copy-account');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText('9948201948').then(() => {
-        showToast('Demo account number copied.', 'info');
-      });
-    });
-  }
-
-  function updatePaymentDisplays(amt, title) {
-    const disp = document.querySelector('#pay-amount-display');
-    const desc = document.querySelector('#pay-desc-display');
-    const btnLabel = document.querySelector('#pay-btn-label');
-    const transferAmt = document.querySelector('#transfer-amount-display');
-
-    if (disp) disp.textContent = `₦${amt.toLocaleString()}`;
-    if (desc) desc.textContent = title;
-    if (btnLabel) btnLabel.textContent = `₦${amt.toLocaleString()}`;
-    if (transferAmt) transferAmt.textContent = `₦${amt.toLocaleString()}`;
-  }
-
-  function processPaymentSuccess(channel, amt, title) {
-    const receiptBox = document.querySelector('#payment-receipt-box');
-    const checkoutBox = document.querySelector('#payment-checkout-box');
-    
-    if (checkoutBox) checkoutBox.style.display = 'none';
-    if (receiptBox) {
-      receiptBox.style.display = 'block';
-      receiptBox.querySelector('#receipt-amount').textContent = `₦${amt.toLocaleString()}`;
-      receiptBox.querySelector('#receipt-channel').textContent = channel;
-      receiptBox.querySelector('#receipt-desc').textContent = title;
-      receiptBox.querySelector('#receipt-ref').textContent = 'DEMO-' + Math.floor(100000 + Math.random() * 900000);
-      receiptBox.querySelector('#receipt-date').textContent = new Date().toLocaleString();
-    }
-
-    showToast(`Demo checkout complete for ₦${amt.toLocaleString()}. No money was charged.`, 'info');
-  }
-}
 
 /* ==========================================================================
    Rent Check & Move-in Cost Calculator

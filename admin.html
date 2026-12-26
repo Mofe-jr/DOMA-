@@ -146,6 +146,10 @@
             <svg class="icon" aria-hidden="true"><use href="icons.svg#i-message"></use></svg><span>WhatsApp</span>
             <span id="tab-wa-badge" class="tab-badge" hidden>0</span>
           </button>
+          <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-payments" data-tab="tab-payments">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#i-bank"></use></svg><span>Payments</span>
+            <span id="tab-pay-badge" class="tab-badge" hidden>0</span>
+          </button>
           <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-system" data-tab="tab-system"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-cloud"></use></svg>System</button>
           <button type="button" class="admin-tab-btn" role="tab" aria-selected="false" aria-controls="tab-schema" data-tab="tab-schema"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-database"></use></svg>Schema</button>
         </div>
@@ -215,6 +219,29 @@
             </div>
             <button type="submit" class="btn-secondary btn-sm">Add group</button>
           </form>
+        </section>
+
+        <!-- Payments by bank transfer (supabase_payments.sql) -->
+        <section id="tab-payments" class="admin-tab-content" role="tabpanel" hidden>
+          <div class="dash-section-head">
+            <div>
+              <h2>Payments</h2>
+              <p class="muted-text">Check each transfer against DOMA's Zenith Bank account before confirming. Rent stays held until the renter says they have moved in; then pay the agent and mark it released.</p>
+            </div>
+            <button type="button" id="btn-pay-refresh" class="btn-secondary btn-sm">Refresh</button>
+          </div>
+          <div class="pay-kpis" id="pay-kpis"></div>
+          <div class="admin-filter-bar">
+            <div class="admin-filter-chips" id="pay-filters">
+              <button type="button" class="admin-chip-btn active" data-filter="check">To check</button>
+              <button type="button" class="admin-chip-btn" data-filter="release">Ready to pay agent</button>
+              <button type="button" class="admin-chip-btn" data-filter="held">Rent held</button>
+              <button type="button" class="admin-chip-btn" data-filter="problems">Problems</button>
+              <button type="button" class="admin-chip-btn" data-filter="unpaid">Not paid yet</button>
+              <button type="button" class="admin-chip-btn" data-filter="all">All</button>
+            </div>
+          </div>
+          <div id="pay-admin-list" class="pay-admin-list"><div class="empty-inline"><p>Open this tab to load payments.</p></div></div>
         </section>
 
         <!-- System status (read-only) -->
@@ -593,7 +620,7 @@
     async function loadSqlSchema() {
       const displayBox = document.getElementById('sql-display-box');
       try {
-        const parts = await Promise.all(['supabase_schema.sql', 'supabase_whatsapp_bot.sql', 'supabase_chat.sql'].map(file =>
+        const parts = await Promise.all(['supabase_schema.sql', 'supabase_whatsapp_bot.sql', 'supabase_chat.sql', 'supabase_payments.sql'].map(file =>
           fetch(file).then(resp => (resp.ok ? resp.text() : '')).catch(() => '')));
         displayBox.textContent = parts[0]
           ? parts.filter(Boolean).join('\n\n')
@@ -823,6 +850,159 @@
     document.getElementById('btn-wa-refresh').addEventListener('click', loadWhatsApp);
     document.querySelector('[data-tab="tab-whatsapp"]').addEventListener('click', () => {
       if (!waLoaded) loadWhatsApp();
+    });
+
+    /* ======================================================================
+       Payments: confirm transfers, release held rent, refund.
+       All changes go through admin_update_payment(), which checks the role.
+       ====================================================================== */
+    let payAll = [];
+    let payFilter = 'check';
+    let payLoaded = false;
+    const payNaira = (n) => `₦${Math.round(Number(n) || 0).toLocaleString('en-NG')}`;
+    const PAY_KINDS = { inspection: 'Inspection', rent: 'Rent', verification: 'Verification', featured: 'Featured' };
+    const PAY_STATUS = {
+      awaiting_transfer: ['Not paid yet', 'pending'], submitted: ['To check', 'pending'], confirmed: ['Confirmed', 'done'],
+      released: ['Paid to agent', 'done'], refunded: ['Refunded', 'neutral'], rejected: ['Rejected', 'problem'], cancelled: ['Cancelled', 'neutral']
+    };
+
+    const payMatches = {
+      check: p => p.status === 'submitted',
+      release: p => p.kind === 'rent' && p.status === 'confirmed' && p.renter_confirmed_at,
+      held: p => p.kind === 'rent' && p.status === 'confirmed',
+      problems: p => p.disputed_at && ['submitted', 'confirmed'].includes(p.status),
+      unpaid: p => p.status === 'awaiting_transfer',
+      all: () => true
+    };
+
+    async function loadPayments() {
+      const box = document.getElementById('pay-admin-list');
+      box.innerHTML = '<div class="empty-inline"><p>Loading payments…</p></div>';
+      try {
+        payAll = await window.DOMA_CLOUD.getPayments(500);
+        payLoaded = true;
+      } catch (err) {
+        box.innerHTML = `<div class="empty-inline"><p><strong>Could not load payments.</strong></p><p>${escapeHtml(err.message)}</p></div>`;
+        return;
+      }
+      const toCheck = payAll.filter(payMatches.check).length + payAll.filter(payMatches.release).length;
+      const badge = document.getElementById('tab-pay-badge');
+      badge.textContent = toCheck;
+      badge.hidden = !toCheck;
+      const earned = payAll.filter(p => ['confirmed', 'released'].includes(p.status)).reduce((sum, p) => sum + Number(p.platform_fee || 0), 0);
+      const held = payAll.filter(payMatches.held).reduce((sum, p) => sum + Number(p.base_amount || 0), 0);
+      const owed = payAll.filter(payMatches.release).reduce((sum, p) => sum + Number(p.base_amount || 0), 0);
+      document.getElementById('pay-kpis').innerHTML = `
+        <div class="admin-kpi-card alert"><div class="admin-kpi-label"><span>Transfers to check</span></div><div class="admin-kpi-num amber">${payAll.filter(payMatches.check).length}</div><div class="admin-kpi-note">Match them in the bank app</div></div>
+        <div class="admin-kpi-card"><div class="admin-kpi-label"><span>Rent held for renters</span></div><div class="admin-kpi-num blue">${payNaira(held)}</div><div class="admin-kpi-note">Not yet paid to agents</div></div>
+        <div class="admin-kpi-card"><div class="admin-kpi-label"><span>Ready to pay agents</span></div><div class="admin-kpi-num yellow">${payNaira(owed)}</div><div class="admin-kpi-note">Renters confirmed move-in</div></div>
+        <div class="admin-kpi-card"><div class="admin-kpi-label"><span>DOMA earnings</span></div><div class="admin-kpi-num green">${payNaira(earned)}</div><div class="admin-kpi-note">Fees on confirmed payments</div></div>`;
+      renderPayments();
+    }
+
+    function renderPayments() {
+      const box = document.getElementById('pay-admin-list');
+      const visible = payAll.filter(payMatches[payFilter]);
+      if (!visible.length) {
+        box.innerHTML = '<div class="empty-inline"><p><strong>Nothing here.</strong></p><p>New payments appear as people pay.</p></div>';
+        return;
+      }
+      box.innerHTML = visible.map(p => {
+        const [statusLabel, tone] = PAY_STATUS[p.status] || [p.status, 'neutral'];
+        const phone = String(p.payer_phone || '').replace(/[^0-9]/g, '');
+        const intlPhone = phone.startsWith('0') ? `234${phone.slice(1)}` : phone;
+        const agentPhone = String(p.agent_phone || '').replace(/[^0-9]/g, '');
+        const mismatch = p.transfer_amount != null && Math.round(p.transfer_amount) !== Math.round(p.total_amount);
+        const id = escapeHtml(p.id);
+        const actions = [];
+        if (['awaiting_transfer', 'submitted'].includes(p.status)) {
+          actions.push(`<button type="button" class="btn-admin-action btn-admin-approve" data-pay-action="confirm" data-id="${id}">Money received: confirm</button>`);
+          actions.push(`<button type="button" class="btn-admin-action btn-admin-reject" data-pay-action="reject" data-id="${id}">Not received</button>`);
+        }
+        if (p.status === 'confirmed' && p.kind === 'rent') {
+          actions.push(`<button type="button" class="btn-admin-action btn-admin-approve" data-pay-action="release" data-id="${id}">I paid the agent: release</button>`);
+        }
+        if (p.status === 'confirmed') {
+          actions.push(`<button type="button" class="btn-admin-action btn-admin-neutral" data-pay-action="refund" data-id="${id}">Refunded the payer</button>`);
+        }
+        return `
+          <article class="pay-admin-card">
+            <div class="pay-admin-head">
+              <span class="mono pay-admin-ref">${escapeHtml(p.reference)}</span>
+              <span class="pay-status tone-${tone}">${escapeHtml(statusLabel)}</span>
+              <span class="pay-admin-kind">${escapeHtml(PAY_KINDS[p.kind] || p.kind)}</span>
+              <span class="pay-admin-date">${escapeHtml(new Date(p.created_at).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</span>
+            </div>
+            <div class="pay-admin-grid">
+              <div>
+                <div class="pay-admin-amount">${payNaira(p.total_amount)}</div>
+                ${p.kind === 'rent' ? `<div class="muted-text">Agent gets ${payNaira(p.base_amount)} · DOMA fee ${payNaira(p.platform_fee)}</div>` : `<div class="muted-text">All to DOMA</div>`}
+                ${p.transfer_amount != null ? `<div class="${mismatch ? 'pay-mismatch' : 'muted-text'}">Says they sent ${payNaira(p.transfer_amount)}${p.transfer_name ? ` from ${escapeHtml(p.transfer_name)}` : ''}${p.transfer_bank ? ` (${escapeHtml(p.transfer_bank)})` : ''}${mismatch ? ' · amount differs' : ''}</div>` : ''}
+                ${p.proof_path ? `<button type="button" class="btn-secondary btn-sm" data-pay-proof="${escapeHtml(p.proof_path)}">View receipt</button>` : ''}
+              </div>
+              <dl class="pay-admin-facts">
+                <div><dt>Payer</dt><dd>${escapeHtml(p.payer_name || '—')}${p.payer_email ? ` · ${escapeHtml(p.payer_email)}` : ''}${intlPhone ? ` · <a href="https://wa.me/${escapeHtml(intlPhone)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.payer_phone)}</a>` : ''}</dd></div>
+                ${p.listing_title ? `<div><dt>Listing</dt><dd>${p.listing_id ? `<a href="${escapeHtml(listingUrl(p.listing_id))}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.listing_title)}</a>` : escapeHtml(p.listing_title)}${p.listing_area ? ` · ${escapeHtml(p.listing_area)}` : ''}</dd></div>` : ''}
+                ${p.agent_name ? `<div><dt>Agent</dt><dd>${escapeHtml(p.agent_name)}${agentPhone ? ` · <a href="https://wa.me/${escapeHtml(agentPhone)}" target="_blank" rel="noopener noreferrer">+${escapeHtml(agentPhone)}</a>` : ''}</dd></div>` : ''}
+                ${p.kind === 'inspection' && (p.preferred_date || p.preferred_time) ? `<div><dt>Wants to inspect</dt><dd>${escapeHtml(p.preferred_date ? new Date(p.preferred_date).toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Any day')}${p.preferred_time ? ` · ${escapeHtml(p.preferred_time)}` : ''}</dd></div>` : ''}
+                ${p.note ? `<div><dt>Note</dt><dd>${escapeHtml(p.note)}</dd></div>` : ''}
+                ${p.renter_confirmed_at ? `<div><dt>Moved in</dt><dd class="tone-green">Renter confirmed ${escapeHtml(new Date(p.renter_confirmed_at).toLocaleDateString('en-NG'))}: pay the agent</dd></div>` : ''}
+                ${p.disputed_at ? `<div><dt>Problem</dt><dd class="pay-mismatch">${escapeHtml(p.dispute_note || '')}</dd></div>` : ''}
+                ${p.admin_note ? `<div><dt>Your note</dt><dd>${escapeHtml(p.admin_note)}</dd></div>` : ''}
+              </dl>
+            </div>
+            ${actions.length ? `
+              <div class="pay-admin-actions">
+                <input type="text" class="input-control" data-pay-note="${id}" maxlength="1000" placeholder="Note (optional, the payer sees it), e.g. agent paid by transfer on 2 Jan">
+                ${actions.join('')}
+              </div>` : ''}
+          </article>`;
+      }).join('');
+    }
+
+    document.getElementById('pay-admin-list').addEventListener('click', async (e) => {
+      const proof = e.target.closest('[data-pay-proof]');
+      if (proof) {
+        try {
+          window.open(await window.DOMA_CLOUD.getPaymentProofUrl(proof.dataset.payProof), '_blank', 'noopener');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        return;
+      }
+      const btn = e.target.closest('[data-pay-action]');
+      if (!btn) return;
+      const payment = payAll.find(p => p.id === btn.dataset.id);
+      const action = btn.dataset.payAction;
+      const questions = {
+        confirm: `Confirm that ${payNaira(payment.total_amount)} with reference ${payment.reference} is in DOMA's Zenith account?`,
+        reject: `Mark ${payment.reference} as not received? The payer will be asked to try again.`,
+        release: `Confirm you have paid the agent ${payNaira(payment.base_amount)} for ${payment.reference}?`,
+        refund: `Confirm you have refunded ${payNaira(payment.total_amount)} to the payer for ${payment.reference}?`
+      };
+      if (!confirm(questions[action])) return;
+      const noteInput = document.querySelector(`[data-pay-note="${CSS.escape(payment.id)}"]`);
+      btn.disabled = true;
+      try {
+        await window.DOMA_CLOUD.adminUpdatePayment(payment.id, action, noteInput ? noteInput.value.trim() : null);
+        showToast({ confirm: 'Payment confirmed.', reject: 'Marked as not received.', release: 'Released to the agent.', refund: 'Marked as refunded.' }[action]);
+        await loadPayments();
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('#pay-filters .admin-chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#pay-filters .admin-chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        payFilter = btn.dataset.filter;
+        renderPayments();
+      });
+    });
+    document.getElementById('btn-pay-refresh').addEventListener('click', loadPayments);
+    document.querySelector('[data-tab="tab-payments"]').addEventListener('click', () => {
+      if (!payLoaded) loadPayments();
     });
 
     document.getElementById('btn-copy-sql').addEventListener('click', () => {

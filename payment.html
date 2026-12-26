@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Payments | DOMA.ng</title>
-  <meta name="description" content="Agent verification, featured listings and inspection fees on DOMA, priced in Naira.">
+  <title>Secure payments | DOMA.ng</title>
+  <meta name="description" content="Pay inspection fees and rent through DOMA by bank transfer. DOMA holds your rent until you have moved in, so you are not scammed.">
   <meta name="theme-color" content="#0a0a0b">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffd000'><path d='M12 2L2 12h3v8h6v-6h2v6h6v-8h3L12 2z'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -64,132 +64,54 @@
       </div>
     </div>
   </header>
-  <main id="maincontent" class="main-content">
-    <div id="payment-page-container" class="page-header-banner">
-      <div class="container">
-        <span class="section-tag">Naira checkout</span>
-        <h1>Payments</h1>
-        <p>Agent verification, featured listings and inspection fees, priced in Naira.</p>
+  <main id="maincontent" class="page-shell payment-page">
+    <div class="container">
+      <div id="pay-loading" class="page-loading" role="status">Loading payments…</div>
+
+      <section id="pay-gate" class="gate-card" hidden>
+        <div class="gate-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-lock"></use></svg></div>
+        <h1>Sign in to pay securely</h1>
+        <p>Payments go through DOMA so your money is protected. Sign in or create a free account to continue.</p>
+        <a href="auth.html" class="btn-primary" id="pay-gate-btn">Sign in</a>
+      </section>
+
+      <section id="pay-setup" class="gate-card" hidden>
+        <div class="gate-icon" aria-hidden="true"><svg class="icon"><use href="icons.svg#i-database"></use></svg></div>
+        <h1>Payments are not switched on yet</h1>
+        <p>An administrator needs to run <code>supabase_payments.sql</code> in the Supabase SQL Editor once.</p>
+        <a href="listings.html" class="btn-secondary">Browse homes</a>
+      </section>
+
+      <div id="pay-app" hidden>
+        <div class="page-title-row">
+          <div>
+            <span class="section-tag">Secure payments</span>
+            <h1 class="page-title" id="pay-title">Payments</h1>
+            <p class="page-lede" id="pay-lede">Pay DOMA by bank transfer. We hold your money and only pay the agent when you are happy.</p>
+          </div>
+        </div>
+
+        <div class="pay-layout">
+          <div class="pay-main" id="pay-main"></div>
+          <aside class="pay-side">
+            <div class="pay-panel pay-trust">
+              <h2><svg class="icon" aria-hidden="true"><use href="icons.svg#i-shield"></use></svg>How DOMA protects you</h2>
+              <ol>
+                <li><strong>Pay DOMA, never an agent.</strong> Every inspection fee and rent goes to DOMA's account only.</li>
+                <li><strong>We hold your rent.</strong> The agent is paid only after you tell us you have moved in.</li>
+                <li><strong>Something wrong?</strong> Report it from your payment and we will sort it out or refund you.</li>
+              </ol>
+              <p class="pay-trust-warning"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-alert"></use></svg><span>DOMA's only account is <strong id="pay-trust-account">Zenith Bank · 2466950288 · Ademola Joshua</strong>. Anyone asking you to pay elsewhere is not DOMA.</span></p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="pay-history" id="pay-history" hidden>
+          <h2>Your payments</h2>
+          <div class="pay-history-list" id="pay-history-list"></div>
+        </div>
       </div>
     </div>
-
-    <section class="section-tight">
-      <div class="container">
-        <div class="demo-banner" role="note">
-          <svg class="icon" aria-hidden="true"><use href="icons.svg#i-alert"></use></svg>
-          <div><strong>Demo checkout.</strong> Payments are not live yet: no card is charged and no money moves. Do not enter real card details or send transfers to the account shown.</div>
-        </div>
-
-        <div class="payment-grid">
-          <div>
-            <span class="section-tag">Step 1</span>
-            <h2 class="block-title">Choose what you're paying for</h2>
-
-            <div class="service-list" role="radiogroup" aria-label="Service">
-              <button type="button" class="service-package-card selected" role="radio" aria-checked="true" data-service="verification" data-amount="5000" data-title="Agent verification &amp; badge">
-                <span class="icon-badge"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-shield"></use></svg></span>
-                <span class="service-body">
-                  <span class="service-head"><span class="service-name">Agent verification &amp; badge</span><span class="service-price">₦5,000</span></span>
-                  <span class="service-desc">One-time fee for agents. Covers the KYC review of your CAC and NIN.</span>
-                </span>
-              </button>
-
-              <button type="button" class="service-package-card" role="radio" aria-checked="false" data-service="featured" data-amount="10000" data-title="Featured listing boost (30 days)">
-                <span class="icon-badge"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-star"></use></svg></span>
-                <span class="service-body">
-                  <span class="service-head"><span class="service-name">Featured listing boost</span><span class="service-price">₦10,000</span></span>
-                  <span class="service-desc">Show your listing at the top of search results for 30 days.</span>
-                </span>
-              </button>
-
-              <button type="button" class="service-package-card" role="radio" aria-checked="false" data-service="inspection" data-amount="5000" data-title="Inspection booking fee">
-                <span class="icon-badge"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-calendar"></use></svg></span>
-                <span class="service-body">
-                  <span class="service-head"><span class="service-name">Inspection booking fee</span><span class="service-price">₦5,000</span></span>
-                  <span class="service-desc">Hold a viewing slot with a verified agent. Credited towards your tenancy.</span>
-                </span>
-              </button>
-
-              <button type="button" class="service-package-card" role="radio" aria-checked="false" data-service="escrow" data-amount="50000" data-title="Rent holding deposit">
-                <span class="icon-badge"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-lock"></use></svg></span>
-                <span class="service-body">
-                  <span class="service-head"><span class="service-name">Rent holding deposit</span><span class="service-price">₦50,000</span></span>
-                  <span class="service-desc">Reserve a property while agreements and keys are handed over.</span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div id="payment-checkout-box" class="payment-modal-card">
-              <div class="checkout-summary">
-                <span class="section-tag">Step 2 · Checkout</span>
-                <div class="pay-amount-box" id="pay-amount-display">₦5,000</div>
-                <div class="muted-text" id="pay-desc-display">Agent verification &amp; badge</div>
-              </div>
-
-              <div class="pay-channels-nav" role="tablist" aria-label="Payment method">
-                <button type="button" class="pay-channel-tab active" data-channel="card"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-card"></use></svg>Card</button>
-                <button type="button" class="pay-channel-tab" data-channel="transfer"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-bank"></use></svg>Transfer</button>
-                <button type="button" class="pay-channel-tab" data-channel="ussd"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-phone"></use></svg>USSD</button>
-              </div>
-
-              <!-- No card fields until a real payment provider (e.g. Paystack) is connected -->
-              <form id="pay-card-form" class="pay-channel-view">
-                <div class="placeholder-box">
-                  <div class="placeholder-icon"><svg class="icon icon-xl" aria-hidden="true"><use href="icons.svg#i-lock"></use></svg></div>
-                  <p>Card payments will open a secure Paystack or Flutterwave window here once DOMA connects a payment provider.</p>
-                </div>
-                <button type="submit" class="btn-primary btn-block btn-lg">Simulate paying <span id="pay-btn-label">₦5,000</span></button>
-              </form>
-
-              <div id="pay-transfer-view" class="pay-channel-view" style="display: none;">
-                <div class="bank-transfer-details">
-                  <div class="bank-transfer-row"><span>Bank</span><strong>Providus Bank (demo)</strong></div>
-                  <div class="bank-transfer-row">
-                    <span>Account number</span>
-                    <span class="account-copy"><strong class="mono">9948201948</strong><button type="button" class="btn-copy-account" id="btn-copy-account"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-copy"></use></svg>Copy</button></span>
-                  </div>
-                  <div class="bank-transfer-row"><span>Beneficiary</span><strong>DOMA Nigeria (demo)</strong></div>
-                  <div class="bank-transfer-row"><span>Amount</span><strong class="tone-yellow" id="transfer-amount-display">₦5,000</strong></div>
-                </div>
-                <p class="field-hint centered">Demo details only. Do not send money to this account.</p>
-                <button type="button" class="btn-primary btn-block" id="btn-confirm-transfer">Simulate transfer</button>
-              </div>
-
-              <div id="pay-ussd-view" class="pay-channel-view" style="display: none;">
-                <div class="bank-transfer-details centered">
-                  <p class="muted-text" style="padding-top: 12px;">Dial from your phone (demo code):</p>
-                  <div class="ussd-code">*737*000*9948#</div>
-                  <p class="field-hint">GTBank *737# · Zenith *966# · Access *901# · UBA *919#</p>
-                </div>
-                <button type="button" class="btn-primary btn-block" id="btn-confirm-ussd">Simulate USSD payment</button>
-              </div>
-            </div>
-
-            <div id="payment-receipt-box" class="receipt-card" style="display: none;" role="status">
-              <div class="receipt-check"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-check"></use></svg></div>
-              <span class="section-tag">Demo receipt</span>
-              <h3 class="block-title">Checkout simulated</h3>
-              <div class="receipt-amount" id="receipt-amount">₦5,000</div>
-              <p class="field-hint">No money was charged. This receipt is for testing only.</p>
-
-              <dl class="receipt-rows">
-                <div><dt>Reference</dt><dd id="receipt-ref" class="mono">—</dd></div>
-                <div><dt>Method</dt><dd id="receipt-channel">—</dd></div>
-                <div><dt>Service</dt><dd id="receipt-desc">—</dd></div>
-                <div><dt>Date &amp; time</dt><dd id="receipt-date">—</dd></div>
-              </dl>
-
-              <div class="receipt-actions">
-                <a href="agent-portal.html" class="btn-primary">Agent portal</a>
-                <a href="listings.html" class="btn-secondary">Browse listings</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="site-footer">
@@ -252,6 +174,6 @@
   <script src="ui.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js" integrity="sha256-JOjADcJdpCDudBBotgvNtfYss1mNiDQFis837G7hpyQ=" crossorigin="anonymous"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="payment.js"></script>
 </body>
 </html>

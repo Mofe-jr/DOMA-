@@ -87,6 +87,9 @@
     const verified = item.agentId && !item.isSample;
     const agentName = item.agentName || 'Agent';
     const saved = getWishlist().includes(item.id);
+    const rent = rentPaymentBreakdown(item.price);
+    const payBase = `payment.html?listing=${encodeURIComponent(item.id)}`;
+    const naira = (n) => `₦${Math.round(n).toLocaleString('en-NG')}`;
 
     $('listing-summary').innerHTML = `
       <div class="listing-badges">
@@ -99,8 +102,19 @@
       <p class="listing-place">${icon('pin')}<span>${escapeHtml(listingPlaceText(item))}</span></p>
       ${distance ? `<p class="listing-distance">${icon(distance.icon)}<span>${escapeHtml(distance.text)}</span></p>` : ''}
 
+      <div class="listing-pay">
+        <div class="listing-pay-head">${icon('shield')}<strong>Pay safely through DOMA</strong></div>
+        ${item.isSample ? `
+          <p class="listing-pay-note">This is a sample listing, so it cannot be paid for.</p>
+        ` : `
+          <a class="btn-primary listing-action-wide" href="${escapeHtml(payBase)}&type=inspection">${icon('calendar')}Pay ${naira(DOMA_PAYMENTS.inspectionFee)} to inspect</a>
+          <a class="btn-secondary listing-action-wide" href="${escapeHtml(payBase)}&type=rent">${icon('lock')}Pay rent through DOMA · ${naira(rent.total)}</a>
+          <p class="listing-pay-note">Rent ${naira(rent.base)} + 3% DOMA fee (${naira(rent.fee)}). DOMA holds your rent and pays the agent only after you have moved in.</p>
+        `}
+      </div>
+
       <div class="listing-actions">
-        <button type="button" class="btn-primary listing-action-wide" id="btn-listing-chat" hidden>${icon('message')}Chat with the agent</button>
+        <button type="button" class="btn-secondary listing-action-wide" id="btn-listing-chat" hidden>${icon('message')}Chat with the agent</button>
         ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn-whatsapp listing-action-wide">${icon('phone')}WhatsApp the agent</a>` : ''}
         <div class="listing-action-row">
           <a href="${directions}" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm">${icon('navigation')}Directions</a>
@@ -116,7 +130,7 @@
           <div class="agent-agency">${escapeHtml(item.agentAgency || (verified ? 'KYC-verified agent' : ''))}</div>
         </div>
       </div>
-      <p class="listing-safety">${icon('shield')}<span>Always inspect a property in person before paying any money, and never pay an "inspection fee" to someone you have not met.</span></p>
+      <p class="listing-safety">${icon('shield')}<span>Pay inspection fees and rent only through DOMA. An agent who asks you to pay them directly is not covered by DOMA's protection.</span></p>
     `;
 
     const saveBtn = $('btn-listing-save');

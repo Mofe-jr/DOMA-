@@ -18,6 +18,25 @@ const DOMA_CONFIG = Object.freeze({
   vapidPublicKey: 'BDCnIPQP5T8QJiTEoatVtscTZjsgF3_kOD6IkXlXk1gewjdPKIwC9kt_F86pkx2ve-6TCNZRZ1g-Ik4FZcdst_I'
 });
 
+// Where every payment goes (bank transfer to DOMA, never to an agent), and the
+// prices people see. The database (supabase_payments.sql) sets the real amounts.
+const DOMA_PAYMENTS = Object.freeze({
+  bankName: 'Zenith Bank',
+  accountNumber: '2466950288',
+  accountName: 'Ademola Joshua',
+  inspectionFee: 5000,
+  rentFeeRate: 0.03,
+  verificationFee: 5000,
+  featuredFee: 10000
+});
+
+/** What paying rent through DOMA costs: the rent plus DOMA's 3%. */
+function rentPaymentBreakdown(rent) {
+  const base = Math.round(Number(rent) || 0);
+  const fee = Math.round(base * DOMA_PAYMENTS.rentFeeRate);
+  return { base, fee, total: base + fee };
+}
+
 function mapProfile(p) {
   return {
     id: p.id,
@@ -94,7 +113,8 @@ function friendlyError(error, fallback) {
   if (/User already registered/i.test(msg)) return new Error('An account with this email already exists. Please sign in instead.');
   // A database function or table the site expects has not been installed yet.
   if (/schema cache|Could not find the (function|table)/i.test(msg)) {
-    const file = /push_subscription/i.test(msg) || /chat/i.test(msg) ? 'supabase_chat.sql' : 'the latest SQL files';
+    const file = /push_subscription/i.test(msg) || /chat/i.test(msg) ? 'supabase_chat.sql'
+      : /payment/i.test(msg) ? 'supabase_payments.sql' : 'the latest SQL files';
     return new Error(`This feature is not set up yet. An administrator needs to run ${file} in the Supabase SQL Editor.`);
   }
   return new Error(msg || fallback);
@@ -503,6 +523,97 @@ class DomaCloudService {
   async notifyChatMessage(messageId) {
     if (!this.supabaseClient || !messageId) return;
     await this.supabaseClient.functions.invoke('chat-push', { body: { message_id: messageId } });
+  }
+
+  // ==========================================
+  // PAYMENTS (bank transfer to DOMA; supabase_payments.sql)
+  // ==========================================
+  /** Starts (or reopens) a payment. kind: 'inspection' | 'rent' | 'verification' | 'featured'. */
+  async createPayment({ kind, listingId = null, phone = null, preferredDate = null, preferredTime = null, note = null }) {
+    const client = this.requireClient();
+    const { data, error } = await client.rpc('create_payment', {
+      p_kind: kind,
+      p_listing_id: listingId,
+      p_phone: phone,
+      p_preferred_date: preferredDate,
+      p_preferred_time: preferredTime,
+      p_note: note
+    });
+    if (error) throw friendlyError(error, 'Could not start the payment.');
+    return data;
+  }
+
+  async getPayment(paymentId) {
+    const client = this.requireClient();
+    const { data, error } = await client.from('payments').select('*').eq('id', paymentId).maybeSingle();
+    if (error) throw friendlyError(error, 'Could not load this payment.');
+    return data;
+  }
+
+  /** The signed-in person's payments (all payments for an admin). */
+  async getPayments(limit = 200) {
+    const client = this.requireClient();
+    const { data, error } = await client.from('payments').select('*').order('created_at', { ascending: false }).limit(limit);
+    if (error) throw friendlyError(error, 'Could not load payments.');
+    return data || [];
+  }
+
+  /** Uploads a transfer receipt to the payer's private folder; returns its path. */
+  async uploadPaymentProof(file) {
+    const client = this.requireClient();
+    const session = await this.getSession();
+    if (!session) throw new Error('Please sign in first.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('The receipt must be smaller than 5MB.');
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+    const path = `${session.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await client.storage.from('payment-proofs').upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (error) throw friendlyError(error, 'Could not upload the receipt.');
+    return path;
+  }
+
+  async submitPayment(paymentId, { transferName, transferBank, transferAmount, proofPath = null }) {
+    const client = this.requireClient();
+    const { data, error } = await client.rpc('submit_payment', {
+      p_payment_id: paymentId,
+      p_transfer_name: transferName,
+      p_transfer_bank: transferBank,
+      p_transfer_amount: transferAmount,
+      p_proof_path: proofPath
+    });
+    if (error) throw friendlyError(error, 'Could not send your payment details.');
+    return data;
+  }
+
+  async paymentAction(fn, args, fallback) {
+    const client = this.requireClient();
+    const { data, error } = await client.rpc(fn, args);
+    if (error) throw friendlyError(error, fallback);
+    return data;
+  }
+
+  cancelPayment(paymentId) {
+    return this.paymentAction('cancel_payment', { p_payment_id: paymentId }, 'Could not cancel the payment.');
+  }
+
+  confirmMoveIn(paymentId) {
+    return this.paymentAction('confirm_move_in', { p_payment_id: paymentId }, 'Could not confirm.');
+  }
+
+  reportPaymentProblem(paymentId, note) {
+    return this.paymentAction('report_payment_problem', { p_payment_id: paymentId, p_note: note }, 'Could not send your report.');
+  }
+
+  /** Admin: 'confirm' | 'reject' | 'release' | 'refund'. */
+  adminUpdatePayment(paymentId, action, note = null) {
+    return this.paymentAction('admin_update_payment', { p_payment_id: paymentId, p_action: action, p_note: note }, 'Could not update the payment.');
+  }
+
+  /** A short-lived link to a receipt (its payer and admins only). */
+  async getPaymentProofUrl(path) {
+    const client = this.requireClient();
+    const { data, error } = await client.storage.from('payment-proofs').createSignedUrl(path, 600);
+    if (error) throw friendlyError(error, 'Could not open the receipt.');
+    return data.signedUrl;
   }
 
   // ==========================================
